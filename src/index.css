@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Light Theme */
+:root {
+  --app-bg: #f8f9ff;
+  --surface: #ffffff;
+  --text: #17172a;
+  --muted: #77778c;
+  --border: #e8e8f0;
+  --primary: #635bdb;
+  --primary-hover: #5148c7;
+  --accent: #a78bfa;
+}
+
+/* Dark Theme */
+.dark {
+  --app-bg: #11111b;
+  --surface: #1c1c2b;
+  --text: #f4f4fc;
+  --muted: #a1a1b5;
+  --border: #303044;
+  --primary: #8b83f6;
+  --primary-hover: #a29bff;
+  --accent: #c4b5fd;
+}
+
+/* Tailwind Theme Variables */
+@theme inline {
+  --color-app-bg: var(--app-bg);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-accent: var(--accent);
+
+  --font-sans: "Inter", sans-serif;
+}
+
+/* Global Styles */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: var(--app-bg);
+  color: var(--text);
+  font-family: "Inter", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* CircleUp Hero Animations */
+
+@keyframes heroFloat {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+
+  50% {
+    transform: translate(-18px, 15px);
+  }
+}
+
+@keyframes heroGlow {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+
+  100% {
+    opacity: 0.75;
+    transform: scale(1.15);
+  }
+}
