@@ -5,17 +5,31 @@ import {
   updateProfile,
 } from "../controllers/profileController.js";
 
+import {
+  uploadProfileImage,
+  deleteProfileImage,
+} from "../controllers/profileImageController.js";
+
 import { protect } from "../middleware/authMiddleware.js";
+import upload from "../middleware/uploadMiddleware.js";
 
 const router = express.Router();
 
 // All profile routes require authentication
 router.use(protect);
 
-// Get current user's profile
+// Get and update profile
 router.get("/", getProfile);
-
-// Update current user's profile
 router.put("/", updateProfile);
+
+// Upload avatar or cover image
+router.post(
+  "/images/:type",
+  upload.single("image"),
+  uploadProfileImage
+);
+
+// Remove avatar or cover image
+router.delete("/images/:type", deleteProfileImage);
 
 export default router;
