@@ -1,78 +1,129 @@
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react'
 
+import { useAuth } from './AuthContext'
+import {
+  getCommunities,
+  joinCommunity as joinCommunityRequest,
+  leaveCommunity as leaveCommunityRequest,
+} from '../services/communityService'
+
 interface CommunityContextType {
-  joinedCommunities: number[]
-  joinCommunity: (communityId: number) => void
-  leaveCommunity: (communityId: number) => void
-  isJoined: (communityId: number) => boolean
+  joinedCommunities: string[]
+  isLoading: boolean
+  refreshCommunities: () => Promise<void>
+  joinCommunity: (communityId: string) => Promise<void>
+  leaveCommunity: (communityId: string) => Promise<void>
+  isJoined: (communityId: string) => boolean
 }
 
 const CommunityContext = createContext<CommunityContextType | undefined>(
   undefined,
 )
 
-function getSavedCommunities(): number[] {
-  try {
-    const saved = localStorage.getItem('joinedCommunities')
-
-    if (!saved) return []
-
-    const parsed: unknown = JSON.parse(saved)
-
-    if (!Array.isArray(parsed)) return []
-
-    return parsed.filter(
-      (id): id is number => typeof id === 'number',
-    )
-  } catch {
-    return []
-  }
-}
-
 export function CommunityProvider({ children }: { children: ReactNode }) {
-  const [joinedCommunities, setJoinedCommunities] =
-    useState<number[]>(getSavedCommunities)
+  const { user, isLoading: isAuthLoading } = useAuth()
 
-  const joinCommunity = (communityId: number) => {
-    setJoinedCommunities((previous) => {
-      if (previous.includes(communityId)) return previous
+  const [joinedCommunities, setJoinedCommunities] = useState<string[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
-      const updated = [...previous, communityId]
+  const refreshCommunities = useCallback(async () => {
+    if (!user) {
+      setJoinedCommunities([])
+      setIsLoading(false)
+      return
+    }
 
-      localStorage.setItem(
-        'joinedCommunities',
-        JSON.stringify(updated),
+    setIsLoading(true)
+
+    try {
+      const response = await getCommunities({ mine: true })
+
+      setJoinedCommunities(
+        response.communities.map((community) => community._id),
       )
+    } catch (error) {
+      console.error('Failed to load joined communities:', error)
+      throw error
+    } finally {
+      setIsLoading(false)
+    }
+  }, [user])
 
-      return updated
-    })
+  useEffect(() => {
+    if (isAuthLoading) return
+
+    let isActive = true
+
+    const loadCommunities = async () => {
+      if (!user) {
+        setJoinedCommunities([])
+        setIsLoading(false)
+        return
+      }
+
+      setIsLoading(true)
+
+      try {
+        const response = await getCommunities({ mine: true })
+
+        if (isActive) {
+          setJoinedCommunities(
+            response.communities.map((community) => community._id),
+          )
+        }
+      } catch (error) {
+        if (isActive) {
+          console.error('Failed to load joined communities:', error)
+          setJoinedCommunities([])
+        }
+      } finally {
+        if (isActive) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    loadCommunities()
+
+    return () => {
+      isActive = false
+    }
+  }, [user, isAuthLoading])
+
+  const joinCommunity = async (communityId: string) => {
+    await joinCommunityRequest(communityId)
+
+    setJoinedCommunities((previous) =>
+      previous.includes(communityId)
+        ? previous
+        : [...previous, communityId],
+    )
   }
 
-  const leaveCommunity = (communityId: number) => {
-    setJoinedCommunities((previous) => {
-      const updated = previous.filter((id) => id !== communityId)
+  const leaveCommunity = async (communityId: string) => {
+    await leaveCommunityRequest(communityId)
 
-      localStorage.setItem(
-        'joinedCommunities',
-        JSON.stringify(updated),
-      )
-
-      return updated
-    })
+    setJoinedCommunities((previous) =>
+      previous.filter((id) => id !== communityId),
+    )
   }
 
-  const isJoined = (communityId: number) =>
+  const isJoined = (communityId: string) =>
     joinedCommunities.includes(communityId)
 
   return (
     <CommunityContext.Provider
       value={{
         joinedCommunities,
+        isLoading,
+        refreshCommunities,
         joinCommunity,
         leaveCommunity,
         isJoined,

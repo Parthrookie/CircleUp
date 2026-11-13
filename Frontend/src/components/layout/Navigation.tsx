@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import {
   Orbit,
@@ -12,6 +12,8 @@ import {
 
 import { useAuth } from '../../context/AuthContext'
 
+const API_URL = import.meta.env.VITE_API_URL
+
 const navLinks = [
   { name: 'Explore', path: '/explore', icon: Compass },
   { name: 'My Communities', path: '/my-communities', icon: Users },
@@ -20,75 +22,88 @@ const navLinks = [
 interface ProfileData {
   name: string
   username: string
-  avatar: string
   avatarImage: string
 }
 
 const defaultProfile: ProfileData = {
   name: '',
   username: '',
-  avatar: '',
   avatarImage: '',
 }
 
 function Navigation() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const [profile, setProfile] = useState<ProfileData>(defaultProfile)
 
   const { user, isAuthenticated, logout } = useAuth()
 
   const navigate = useNavigate()
+  const location = useLocation()
 
-  const [profile, setProfile] = useState<ProfileData>(() => {
+  // Fetch the latest profile directly from the backend.
+  const fetchProfile = async () => {
+    if (!isAuthenticated) {
+      setProfile(defaultProfile)
+      return
+    }
+
     try {
-      const saved = localStorage.getItem('circleUpProfile')
+      const response = await fetch(`${API_URL}/profile`, {
+        method: 'GET',
+        credentials: 'include',
+      })
 
-      return saved
-        ? { ...defaultProfile, ...JSON.parse(saved) }
-        : defaultProfile
-    } catch {
-      return defaultProfile
-    }
-  })
-
-  // Listen for profile updates
-  useEffect(() => {
-    const updateProfile = () => {
-      try {
-        const saved = localStorage.getItem('circleUpProfile')
-
-        if (saved) {
-          setProfile({
-            ...defaultProfile,
-            ...JSON.parse(saved),
-          })
-        } else {
-          setProfile(defaultProfile)
-        }
-      } catch {
-        setProfile(defaultProfile)
+      if (!response.ok) {
+        throw new Error('Unable to fetch profile.')
       }
+
+      const data = await response.json()
+      const serverProfile = data.profile
+
+      if (serverProfile) {
+        setProfile({
+          name: serverProfile.name || '',
+          username: serverProfile.username || '',
+          avatarImage: serverProfile.avatarImage || '',
+        })
+      }
+    } catch (error) {
+      console.error('Failed to fetch navbar profile:', error)
+    }
+  }
+
+  // Fetch profile after login and whenever the route changes.
+  useEffect(() => {
+    fetchProfile()
+  }, [isAuthenticated, location.pathname])
+
+  // Listen for profile/avatar updates while the app is open.
+  useEffect(() => {
+    const handleProfileUpdate = () => {
+      fetchProfile()
     }
 
-    window.addEventListener('circleUpProfileUpdated', updateProfile)
-    window.addEventListener('storage', updateProfile)
+    window.addEventListener('circleUpProfileUpdated', handleProfileUpdate)
 
     return () => {
-      window.removeEventListener('circleUpProfileUpdated', updateProfile)
-      window.removeEventListener('storage', updateProfile)
+      window.removeEventListener(
+        'circleUpProfileUpdated',
+        handleProfileUpdate,
+      )
     }
-  }, [])
+  }, [isAuthenticated])
 
-  // Close dropdown when authentication changes
+  // Close dropdown when authentication changes.
   useEffect(() => {
     setProfileMenuOpen(false)
   }, [isAuthenticated])
 
-  // Use authenticated user information
-  const displayName = user?.name || profile.name || 'User'
+  const displayName =
+    profile.name || user?.name || 'User'
 
   const displayEmail = user?.email || ''
 
-  const avatarImage = profile.avatarImage || user?.avatar || ''
+  const avatarImage = profile.avatarImage || ''
 
   const avatarInitials = displayName
     .split(' ')
@@ -103,6 +118,7 @@ function Navigation() {
 
     try {
       await logout()
+      setProfile(defaultProfile)
     } catch (error) {
       console.error('Logout failed:', error)
     } finally {
@@ -189,7 +205,6 @@ function Navigation() {
 
                 {/* Profile Avatar */}
                 <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-sm font-bold text-white shadow-sm">
-
                   {avatarImage ? (
                     <img
                       src={avatarImage}
@@ -199,7 +214,6 @@ function Navigation() {
                   ) : (
                     avatarInitials
                   )}
-
                 </div>
 
                 <div className="hidden text-left sm:block">
@@ -229,7 +243,6 @@ function Navigation() {
                   <div className="flex items-center gap-3 border-b border-border px-3 py-3">
 
                     <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-sm font-bold text-white">
-
                       {avatarImage ? (
                         <img
                           src={avatarImage}
@@ -239,7 +252,6 @@ function Navigation() {
                       ) : (
                         avatarInitials
                       )}
-
                     </div>
 
                     <div className="min-w-0">

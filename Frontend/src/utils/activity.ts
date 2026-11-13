@@ -4,7 +4,7 @@ export interface Activity {
   id: string;
   type: ActivityType;
   createdAt: string;
-  communityId?: number;
+  communityId?: string | number
   communityName?: string;
   postId?: number;
   postTitle?: string;
@@ -76,7 +76,7 @@ export function removeLikeActivity(postId: number) {
 // Remove all activities related to a deleted post
 export function removePostActivities(
   postId: number,
-  communityId: number,
+  communityId: string | number,
 ) {
   const activities = getActivities().filter(
     (activity) =>

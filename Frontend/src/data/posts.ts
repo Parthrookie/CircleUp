@@ -1,6 +1,7 @@
 export interface Post {
   id: number
-  communityId: number
+  communityId: string | number
+  authorId?: string
   author: string
   avatar: string
   time: string

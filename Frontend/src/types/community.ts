@@ -1,55 +1,63 @@
-export type CommunityPrivacy = "public" | "private";
+export type CommunityPrivacy = 'public' | 'private'
 
-export type CommunityMemberRole = "owner" | "moderator" | "member";
+export type CommunityMemberRole = 'owner' | 'moderator' | 'member'
+
+export interface CommunityUser {
+  _id: string
+  name: string
+  username?: string
+  avatar?: string
+}
 
 export interface CommunityMember {
-  userId: string;
-  name: string;
-  role: CommunityMemberRole;
-  joinedAt: string;
+  user: CommunityUser
+  role: CommunityMemberRole
+  joinedAt: string
 }
 
 export interface CommunityJoinRequest {
-  userId: string;
-  name: string;
-  requestedAt: string;
+  user: CommunityUser
+  requestedAt: string
 }
 
 export interface Community {
+  // MongoDB Information
+  _id: string
+  name: string
+  slug: string
+
   // Basic Information
-  id: number;
-  name: string;
-  category: string;
-  description: string;
-  members: string;
-  icon: string;
-  color: string;
+  category: string
+  description: string
+  icon: string
+  color: string
 
   // Appearance
-  banner?: string;
+  banner?: string
 
   // Community Rules
-  rules?: string[];
+  rules: string[]
 
-  // Ownership and Management
-  ownerId?: string;
-  ownerName?: string;
-  moderators?: string[];
+  // Ownership
+  owner: CommunityUser 
 
   // Privacy
-  privacy?: CommunityPrivacy;
+  privacy: CommunityPrivacy
 
   // Membership
-  memberIds?: string[];
-  membersList?: CommunityMember[];
-  joinRequests?: CommunityJoinRequest[];
+  members: CommunityMember[]
+  joinRequests: CommunityJoinRequest[]
 
   // Community Posts
-  pinnedPostIds?: number[];
+  pinnedPosts: string[]
 
-  // Creation Information
-  createdBy?: string;
-  isUserCreated?: boolean;
-  createdAt?: string;
-  updatedAt?: string;
+  // Timestamps
+  createdAt: string
+  updatedAt: string
+
+  // Derived Frontend Properties
+  memberCount?: number
+  isJoined?: boolean
+  isOwner?: boolean
+  currentUserRole?: CommunityMemberRole | null
 }

@@ -1,17 +1,18 @@
-import { useParams, Link, useNavigate } from 'react-router-dom'
-import { useCommunities } from '../../context/CommunityContext'
-import { useEffect, useState } from 'react'
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { useCommunities } from "../../context/CommunityContext";
+import { useAuth } from "../../context/AuthContext";
+import { useEffect, useState } from "react";
 
-import CreatePost from '../../components/ui/CreatePost'
-import PostCard from '../../components/ui/PostCard'
-import Navigation from '../../components/layout/Navigation'
+import CreatePost from "../../components/ui/CreatePost";
+import PostCard from "../../components/ui/PostCard";
+import Navigation from "../../components/layout/Navigation";
 
-import type { Comment } from '../../types/comment'
-import type { Post } from '../../data/posts'
-import type { Community } from '../../types/community'
+import type { Comment } from "../../types/comment";
+import type { Post } from "../../data/posts";
+import type { Community } from "../../types/community";
 
-import { posts } from '../../data/posts'
-import { categories } from '../../data/communities'
+import { posts } from "../../data/posts";
+import { categories } from "../../data/communities";
 
 import {
   Users,
@@ -34,55 +35,70 @@ import {
   ChevronDown,
   AlertTriangle,
   Globe2,
-} from 'lucide-react'
+} from "lucide-react";
 
-import { addActivity, removePostActivities } from '../../utils/activity'
+import { addActivity, removePostActivities } from "../../utils/activity";
 
 import {
   getCommunityById,
   updateCommunity,
   deleteCommunity,
-} from '../../utils/communityStorage'
-
-// Temporary identity until authentication is implemented.
-const CURRENT_USER_ID = 'demo-user'
-const CURRENT_USER_NAME = 'Alex Morgan'
+  requestToJoinCommunity,
+  promoteMember,
+  demoteModerator
+} from "../../services/communityService";
 
 const COMMUNITY_ICONS = [
-  '🌟', '🎌', '💻', '🎨', '🎮',
-  '📚', '📸', '💪', '🎧', '🚀',
-  '🌍', '⚽', '🍕', '🐱', '🎬',
-  '💡', '🌱', '🏆', '🧠', '✨',
-]
+  "🌟",
+  "🎌",
+  "💻",
+  "🎨",
+  "🎮",
+  "📚",
+  "📸",
+  "💪",
+  "🎧",
+  "🚀",
+  "🌍",
+  "⚽",
+  "🍕",
+  "🐱",
+  "🎬",
+  "💡",
+  "🌱",
+  "🏆",
+  "🧠",
+  "✨",
+];
 
 const BANNER_OPTIONS = [
-  'linear-gradient(135deg, #7c3aed, #312e81)',
-  'linear-gradient(135deg, #2563eb, #1e3a8a)',
-  'linear-gradient(135deg, #db2777, #831843)',
-  'linear-gradient(135deg, #059669, #064e3b)',
-  'linear-gradient(135deg, #ea580c, #7c2d12)',
-  'linear-gradient(135deg, #0891b2, #164e63)',
-  'linear-gradient(135deg, #4f46e5, #7e22ce)',
-  'linear-gradient(135deg, #be123c, #881337)',
-]
+  "linear-gradient(135deg, #7c3aed, #312e81)",
+  "linear-gradient(135deg, #2563eb, #1e3a8a)",
+  "linear-gradient(135deg, #db2777, #831843)",
+  "linear-gradient(135deg, #059669, #064e3b)",
+  "linear-gradient(135deg, #ea580c, #7c2d12)",
+  "linear-gradient(135deg, #0891b2, #164e63)",
+  "linear-gradient(135deg, #4f46e5, #7e22ce)",
+  "linear-gradient(135deg, #be123c, #881337)",
+];
 
 // --------------------------------------------------
 // Helper Functions
 // --------------------------------------------------
 
 function formatCreatedDate(date?: string) {
-  if (!date) return ''
+  if (!date) return "";
 
-  const parsedDate = new Date(date)
+  const parsedDate = new Date(date);
 
   if (Number.isNaN(parsedDate.getTime())) {
-    return date
+    return date;
   }
 
-  return parsedDate.toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  })
+  return parsedDate.toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
 }
 
 // --------------------------------------------------
@@ -92,170 +108,214 @@ function formatCreatedDate(date?: string) {
 function CommunityDetailsContent({
   communityId,
 }: {
-  communityId: string | undefined
+  communityId: string | undefined;
 }) {
-  const navigate = useNavigate()
+  const navigate = useNavigate();
 
-  const {
-    joinCommunity,
-    leaveCommunity,
-    isJoined,
-  } = useCommunities()
+  const { user } = useAuth();
 
-  const numericId = Number(communityId)
+  const { joinCommunity, leaveCommunity, isJoined } = useCommunities();
 
-  const [community, setCommunity] = useState<Community | undefined>(
-    () => getCommunityById(numericId),
-  )
+  const [community, setCommunity] = useState<Community>();
 
-  const [showCreatePost, setShowCreatePost] = useState(false)
-  const [editingPostId, setEditingPostId] = useState<number | null>(null)
+  const [isCommunityLoading, setIsCommunityLoading] = useState(true);
+  const [communityLoadError, setCommunityLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
 
-  // Management UI
-  const [showManagePanel, setShowManagePanel] = useState(false)
-  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false)
+  const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null)
 
-  const [editName, setEditName] = useState('')
-  const [editDescription, setEditDescription] = useState('')
-  const [editCategory, setEditCategory] = useState('')
-  const [editIcon, setEditIcon] = useState('')
-  const [editBanner, setEditBanner] = useState('')
-  const [editRules, setEditRules] = useState<string[]>([])
-  const [newRule, setNewRule] = useState('')
+  // Load community from MongoDB
+  useEffect(() => {
+    let isMounted = true;
 
-  const [editError, setEditError] = useState('')
-  const [successMessage, setSuccessMessage] = useState('')
+    const loadCommunity = async () => {
+      if (!communityId) {
+        setCommunityLoadError("Invalid community ID.");
+        setIsCommunityLoading(false);
+        return;
+      }
 
-  // --------------------------------------------------
+      try {
+        const response = await getCommunityById(communityId);
+
+        if (isMounted) {
+          setCommunity(response.community);
+          setCommunityLoadError("");
+        }
+      } catch (error) {
+        if (isMounted) {
+          setCommunity(undefined);
+          setCommunityLoadError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load community.",
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsCommunityLoading(false);
+        }
+      }
+    };
+
+    loadCommunity();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [communityId]);
+
+  const currentUserId = user?.id;
+
   // Membership
-  // --------------------------------------------------
+  const contextJoined = community ? isJoined(community._id) : false;
 
-  const contextJoined = community
-    ? isJoined(community.id)
-    : false
-
-  const isOwner = community?.ownerId === CURRENT_USER_ID
+  const isOwner = Boolean(
+    community?.owner?._id &&
+    currentUserId &&
+    community.owner._id === currentUserId,
+  );
 
   const isListedMember =
-    community?.memberIds?.includes(CURRENT_USER_ID) ?? false
+    community?.members.some(
+      (member) => String(member.user?._id ?? member.user) === currentUserId,
+    ) ?? false;
 
-  const joined = contextJoined || isOwner || isListedMember
+  const joined = contextJoined || isOwner || isListedMember;
 
-  const isPrivate = community?.privacy === 'private'
+  const isPrivate = community?.privacy === "private";
 
-  const canViewDiscussions = !isPrivate || joined
+  const canViewDiscussions = !isPrivate || joined;
 
-  const existingRequest = community?.joinRequests?.some(
-    (request) => request.userId === CURRENT_USER_ID,
-  ) ?? false
+  const existingRequest =
+    community?.joinRequests.some(
+      (request) => String(request.user?._id ?? request.user) === currentUserId,
+    ) ?? false;
 
-  // --------------------------------------------------
-  // Refresh Community
-  // --------------------------------------------------
+  const moderators =
+    community?.members.filter((member) => member.role === "moderator") ?? [];
 
-  const refreshCommunity = () => {
-    const latestCommunity = getCommunityById(numericId)
+  // Refresh community from MongoDB
+  const refreshCommunity = async () => {
+    if (!communityId) return;
 
-    setCommunity(latestCommunity)
-  }
+    try {
+      const response = await getCommunityById(communityId);
+      setCommunity(response.community);
+    } catch (error) {
+      console.error("Failed to refresh community:", error);
+    }
+  };
+
+  const [showCreatePost, setShowCreatePost] = useState(false);
+  const [editingPostId, setEditingPostId] = useState<number | null>(null);
+
+  // Management UI
+  const [showManagePanel, setShowManagePanel] = useState(false);
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [editIcon, setEditIcon] = useState("");
+  const [editBanner, setEditBanner] = useState("");
+  const [editRules, setEditRules] = useState<string[]>([]);
+  const [newRule, setNewRule] = useState("");
+
+  const [editError, setEditError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   // --------------------------------------------------
   // Initialize Edit Form
   // --------------------------------------------------
 
   const openManagePanel = () => {
-    if (!community || !isOwner) return
+    if (!community || !isOwner) return;
 
-    setEditName(community.name)
-    setEditDescription(community.description)
-    setEditCategory(community.category)
-    setEditIcon(community.icon)
-    setEditBanner(
-      community.banner ?? BANNER_OPTIONS[0],
-    )
-    setEditRules([...(community.rules ?? [])])
+    setEditName(community.name);
+    setEditDescription(community.description);
+    setEditCategory(community.category);
+    setEditIcon(community.icon);
+    setEditBanner(community.banner ?? BANNER_OPTIONS[0]);
+    setEditRules([...(community.rules ?? [])]);
 
-    setEditError('')
-    setSuccessMessage('')
-    setShowManagePanel(true)
-  }
+    setEditError("");
+    setSuccessMessage("");
+    setShowManagePanel(true);
+  };
 
   // --------------------------------------------------
   // Save Community Details
   // --------------------------------------------------
 
-  const handleSaveCommunity = () => {
-    if (!community || !isOwner) return
+  const handleSaveCommunity = async () => {
+    if (!community || !isOwner) return;
 
     if (!editName.trim()) {
-      setEditError('Community name is required.')
-      return
+      setEditError("Community name is required.");
+      return;
     }
 
     if (editName.trim().length > 40) {
-      setEditError('Community name cannot exceed 40 characters.')
-      return
+      setEditError("Community name cannot exceed 40 characters.");
+      return;
     }
 
     if (!editDescription.trim()) {
-      setEditError('Community description is required.')
-      return
+      setEditError("Community description is required.");
+      return;
     }
 
     if (editDescription.trim().length > 300) {
-      setEditError('Description cannot exceed 300 characters.')
-      return
+      setEditError("Description cannot exceed 300 characters.");
+      return;
     }
 
-    const updatedCommunity = updateCommunity(community.id, {
-      name: editName.trim(),
-      description: editDescription.trim(),
-      category: editCategory,
-      icon: editIcon,
-      banner: editBanner,
-      rules: editRules.filter((rule) => rule.trim() !== ''),
-    })
+    try {
+      const response = await updateCommunity(community._id, {
+        name: editName.trim(),
+        description: editDescription.trim(),
+        category: editCategory,
+        icon: editIcon,
+        banner: editBanner,
+        rules: editRules.filter((rule) => rule.trim() !== ""),
+      });
 
-    if (!updatedCommunity) {
+      setCommunity(response.community);
+      setShowManagePanel(false);
+      setEditError("");
+      setSuccessMessage("Community details updated successfully!");
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+    } catch (error) {
       setEditError(
-        'Unable to update this community. Only user-created communities can be edited.',
-      )
-      return
+        error instanceof Error ? error.message : "Unable to update community.",
+      );
     }
-
-    setCommunity(updatedCommunity)
-    setShowManagePanel(false)
-    setEditError('')
-    setSuccessMessage('Community details updated successfully!')
-
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth',
-    })
-  }
+  };
 
   // --------------------------------------------------
   // Add Community Rule
   // --------------------------------------------------
 
   const handleAddRule = () => {
-    const trimmedRule = newRule.trim()
+    const trimmedRule = newRule.trim();
 
-    if (!trimmedRule) return
+    if (!trimmedRule) return;
 
     if (editRules.length >= 10) {
-      setEditError('You can add a maximum of 10 rules.')
-      return
+      setEditError("You can add a maximum of 10 rules.");
+      return;
     }
 
-    setEditRules((previous) => [
-      ...previous,
-      trimmedRule,
-    ])
+    setEditRules((previous) => [...previous, trimmedRule]);
 
-    setNewRule('')
-    setEditError('')
-  }
+    setNewRule("");
+    setEditError("");
+  };
 
   // --------------------------------------------------
   // Remove Community Rule
@@ -264,269 +324,281 @@ function CommunityDetailsContent({
   const handleRemoveRule = (index: number) => {
     setEditRules((previous) =>
       previous.filter((_, ruleIndex) => ruleIndex !== index),
-    )
-  }
+    );
+  };
 
   // --------------------------------------------------
   // Delete Community
   // --------------------------------------------------
 
-  const handleDeleteCommunity = () => {
-    if (!community || !isOwner) return
-
-    const deleted = deleteCommunity(community.id)
-
-    if (!deleted) {
-      setEditError('Unable to delete this community.')
-      return
-    }
-
-    // Remove membership record.
-    leaveCommunity(community.id)
-
-    // Remove community posts and comments.
-    localStorage.removeItem(
-      `circleUpPosts-${community.id}`,
-    )
-
-    localStorage.removeItem(
-      `circleUpComments-${community.id}`,
-    )
-
-    // Remove saved-post references belonging to this community.
-    const communityPostIds = new Set([
-      ...posts
-        .filter((post) => post.communityId === community.id)
-        .map((post) => post.id),
-      ...communityPosts.map((post) => post.id),
-    ])
+  const handleDeleteCommunity = async () => {
+    if (!community || !isOwner) return;
 
     try {
-      const saved = localStorage.getItem('circleUpSavedPosts')
+      await deleteCommunity(community._id);
 
-      if (saved) {
-        const savedIds: number[] = JSON.parse(saved)
+      localStorage.removeItem(`circleUpPosts-${community._id}`);
+      localStorage.removeItem(`circleUpComments-${community._id}`);
 
-        localStorage.setItem(
-          'circleUpSavedPosts',
-          JSON.stringify(
-            savedIds.filter((id) => !communityPostIds.has(id)),
-          ),
-        )
+      const communityPostIds = new Set([
+        ...posts
+          .filter((post) => String(post.communityId) === community._id)
+          .map((post) => post.id),
 
-        window.dispatchEvent(
-          new Event('circleUpSavedPostsUpdated'),
-        )
+        ...communityPosts.map((post) => post.id),
+      ]);
+
+      try {
+        const saved = localStorage.getItem("circleUpSavedPosts");
+
+        if (saved) {
+          const savedIds: number[] = JSON.parse(saved);
+
+          localStorage.setItem(
+            "circleUpSavedPosts",
+            JSON.stringify(savedIds.filter((id) => !communityPostIds.has(id))),
+          );
+
+          window.dispatchEvent(new Event("circleUpSavedPostsUpdated"));
+        }
+      } catch (error) {
+        console.error("Failed to clean saved posts:", error);
       }
-    } catch (error) {
-      console.error('Failed to clean saved posts:', error)
-    }
 
-    navigate('/explore')
-  }
+      navigate("/explore");
+    } catch (error) {
+      setEditError(
+        error instanceof Error ? error.message : "Unable to delete community.",
+      );
+    }
+  };
 
   // --------------------------------------------------
   // Join / Leave / Request Access
   // --------------------------------------------------
 
-  const handleCommunityMembership = () => {
-    if (!community) return
+  const handleCommunityMembership = async () => {
+    if (!community || !user) return;
 
-    if (isPrivate) {
-      if (joined || existingRequest) return
+    setActionError("");
 
-      const updatedCommunity = updateCommunity(community.id, {
-        joinRequests: [
-          ...(community.joinRequests ?? []),
-          {
-            userId: CURRENT_USER_ID,
-            name: CURRENT_USER_NAME,
-            requestedAt: new Date().toISOString(),
-          },
-        ],
-      })
+    try {
+      // Leave an already joined community
+      if (joined) {
+        await leaveCommunity(community._id);
+        await refreshCommunity();
 
-      if (updatedCommunity) {
-        setCommunity(updatedCommunity)
+        setSuccessMessage("You left the community.");
+        return;
       }
 
-      return
-    }
+      // Request access to a private community
+      if (isPrivate) {
+        if (existingRequest) return;
 
-    if (joined) {
-      leaveCommunity(community.id)
-    } else {
-      joinCommunity(community.id)
+        await requestToJoinCommunity(community._id);
+
+        setCommunity((previous) =>
+          previous
+            ? {
+                ...previous,
+                joinRequests: [
+                  ...previous.joinRequests,
+                  {
+                    user: {
+                      _id: user.id,
+                      name: user.name,
+                      avatar: user.avatar,
+                    },
+                    requestedAt: new Date().toISOString(),
+                  },
+                ],
+              }
+            : previous,
+        );
+
+        setSuccessMessage("Your join request has been sent.");
+        return;
+      }
+
+      // Join a public community
+      await joinCommunity(community._id);
 
       addActivity({
-        type: 'joined',
-        communityId: community.id,
+        type: "joined",
+        communityId: community._id,
         communityName: community.name,
-      })
+      });
+
+      await refreshCommunity();
+
+      setSuccessMessage("You joined the community!");
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Unable to complete this action.",
+      );
     }
-  }
+  };
 
   // --------------------------------------------------
   // Comments - Local Storage
   // --------------------------------------------------
 
   const [communityComments, setCommunityComments] = useState<Comment[]>(() => {
-    if (!communityId) return []
+    if (!communityId) return [];
 
     try {
       const savedComments = localStorage.getItem(
         `circleUpComments-${communityId}`,
-      )
+      );
 
-      return savedComments
-        ? JSON.parse(savedComments) as Comment[]
-        : []
+      return savedComments ? (JSON.parse(savedComments) as Comment[]) : [];
     } catch {
-      return []
+      return [];
     }
-  })
+  });
 
   useEffect(() => {
-    if (!communityId) return
+    if (!communityId) return;
 
     localStorage.setItem(
       `circleUpComments-${communityId}`,
       JSON.stringify(communityComments),
-    )
-  }, [communityComments, communityId])
+    );
+  }, [communityComments, communityId]);
 
   // --------------------------------------------------
   // Posts - Local Storage
   // --------------------------------------------------
 
   const [communityPosts, setCommunityPosts] = useState<Post[]>(() => {
-    if (!communityId) return []
+    if (!communityId) return [];
 
     const existingPosts = posts.filter(
-      (post) => post.communityId === numericId,
-    )
+      (post) => String(post.communityId) === communityId,
+    );
 
     try {
-      const savedPosts = localStorage.getItem(
-        `circleUpPosts-${communityId}`,
-      )
+      const savedPosts = localStorage.getItem(`circleUpPosts-${communityId}`);
 
-      if (!savedPosts) return existingPosts
+      if (!savedPosts) return existingPosts;
 
-      const userPosts = JSON.parse(savedPosts) as Post[]
+      const userPosts = JSON.parse(savedPosts) as Post[];
 
       return [
         ...userPosts,
         ...existingPosts.filter(
           (original) =>
             !userPosts.some(
-  (saved) =>
-    saved.id === original.id &&
-    saved.communityId === original.communityId,
-)
+              (saved) =>
+                saved.id === original.id &&
+                saved.communityId === original.communityId,
+            ),
         ),
-      ]
+      ];
     } catch {
-      return existingPosts
+      return existingPosts;
     }
-  })
+  });
 
   useEffect(() => {
-    if (!communityId) return
-const userPosts = communityPosts.filter(
-  (post) =>
-    !posts.some(
-      (original) =>
-        original.id === post.id &&
-        original.communityId === post.communityId,
-    ),
-)
+    if (!communityId) return;
+    const userPosts = communityPosts.filter(
+      (post) =>
+        !posts.some(
+          (original) =>
+            original.id === post.id &&
+            original.communityId === post.communityId,
+        ),
+    );
 
     localStorage.setItem(
       `circleUpPosts-${communityId}`,
       JSON.stringify(userPosts),
-    )
-  }, [communityPosts, communityId])
+    );
+  }, [communityPosts, communityId]);
 
   // --------------------------------------------------
   // Create Post
   // --------------------------------------------------
 
   const handleCreatePost = (newPost: {
-    communityId: number
-    title: string
-    content: string
-    tag: string
+    communityId: string;
+    title: string;
+    content: string;
+    tag: string;
   }) => {
-    if (!community || !joined) return
+    if (!community || !joined || !user) return;
 
     const post: Post = {
       id: Date.now(),
-      communityId: newPost.communityId,
-      author: CURRENT_USER_NAME,
-      avatar: 'AM',
-      time: 'Just now',
+      communityId: community._id,
+      authorId: user.id,
+      author: user.name,
+      avatar: user.avatar || user.name.slice(0, 2).toUpperCase(),
+      time: "Just now",
       title: newPost.title,
       content: newPost.content,
       likes: 0,
       comments: 0,
       tag: newPost.tag,
-    }
+    };
 
-    setCommunityPosts((previousPosts) => [
-      post,
-      ...previousPosts,
-    ])
+    setCommunityPosts((previousPosts) => [post, ...previousPosts]);
 
     addActivity({
-      type: 'post',
+      type: "post",
       postId: post.id,
       postTitle: post.title,
-      communityId: community.id,
+      communityId: community._id,
       communityName: community.name,
-    })
+    });
 
-    setShowCreatePost(false)
-  }
+    setShowCreatePost(false);
+  };
 
   // --------------------------------------------------
   // Delete Post
   // --------------------------------------------------
 
- const handleDeletePost = (postId: number) => {
-  setCommunityPosts((previousPosts) =>
-    previousPosts.filter((post) => post.id !== postId),
-  )
+  const handleDeletePost = (postId: number) => {
+    setCommunityPosts((previousPosts) =>
+      previousPosts.filter((post) => post.id !== postId),
+    );
 
-  setCommunityComments((previousComments) =>
-    previousComments.filter((comment) => comment.postId !== postId),
-  )
+    setCommunityComments((previousComments) =>
+      previousComments.filter((comment) => comment.postId !== postId),
+    );
 
-  localStorage.removeItem(`circleUpLiked-${postId}`)
+    localStorage.removeItem(`circleUpLiked-${postId}`);
 
-  removePostActivities(postId, numericId)
-}
+    if (community) {
+      removePostActivities(postId, community._id);
+    }
+  };
 
   // --------------------------------------------------
   // Edit Post
   // --------------------------------------------------
 
   const handleEditPost = (postId: number) => {
-    setShowCreatePost(false)
-    setEditingPostId(postId)
-  }
+    setShowCreatePost(false);
+    setEditingPostId(postId);
+  };
 
   // --------------------------------------------------
   // Update Post
   // --------------------------------------------------
 
   const handleUpdatePost = (updatedPost: {
-    communityId: number
-    title: string
-    content: string
-    tag: string
+    communityId: string;
+    title: string;
+    content: string;
+    tag: string;
   }) => {
-    if (editingPostId === null) return
+    if (editingPostId === null) return;
 
     setCommunityPosts((previousPosts) =>
       previousPosts.map((post) =>
@@ -539,52 +611,93 @@ const userPosts = communityPosts.filter(
             }
           : post,
       ),
-    )
+    );
 
-    setEditingPostId(null)
-  }
+    setEditingPostId(null);
+  };
 
   // --------------------------------------------------
   // Add Comment
   // --------------------------------------------------
 
   const handleAddComment = (postId: number, content: string) => {
-    if (!community) return
+    if (!community) return;
 
     const newComment: Comment = {
       id: Date.now(),
       postId,
-      author: CURRENT_USER_NAME,
-      avatar: 'AM',
+      author: user?.name || "Unknown User",
+      avatar: user?.avatar || user?.name?.slice(0, 2).toUpperCase() || "CU",
       content,
-      time: 'Just now',
-    }
+      time: "Just now",
+    };
 
     setCommunityComments((previousComments) => [
       ...previousComments,
       newComment,
-    ])
+    ]);
 
-    const targetPost = communityPosts.find(
-      (post) => post.id === postId,
-    )
+    const targetPost = communityPosts.find((post) => post.id === postId);
 
     addActivity({
-      type: 'comment',
+      type: "comment",
       postId,
       postTitle: targetPost?.title,
-      communityId: community.id,
+      communityId: community._id,
       communityName: community.name,
-    })
-  }
+    });
+  };
 
-  const postToEdit = communityPosts.find(
-    (post) => post.id === editingPostId,
-  )
+  const postToEdit = communityPosts.find((post) => post.id === editingPostId);
+
+
+
+const handleMemberRoleChange = async (
+  memberId: string,
+  action: 'promote' | 'demote',
+) => {
+  if (!community || !isOwner) return
+
+  setUpdatingMemberId(memberId)
+  setActionError('')
+  setSuccessMessage('')
+
+  try {
+    if (action === 'promote') {
+      await promoteMember(community._id, memberId)
+      setSuccessMessage('Member promoted to moderator.')
+    } else {
+      await demoteModerator(community._id, memberId)
+      setSuccessMessage('Moderator demoted to member.')
+    }
+
+    await refreshCommunity()
+  } catch (error) {
+    setActionError(
+      error instanceof Error
+        ? error.message
+        : 'Unable to update member role.',
+    )
+  } finally {
+    setUpdatingMemberId(null)
+  }
+}
+
 
   // --------------------------------------------------
   // Community Not Found
   // --------------------------------------------------
+  if (isCommunityLoading) {
+    return (
+      <div className="min-h-screen bg-app-bg text-text">
+        <Navigation />
+
+        <div className="flex min-h-[70vh] items-center justify-center">
+          <p className="text-sm font-medium text-muted">Loading community...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!community) {
     return (
@@ -596,13 +709,17 @@ const userPosts = communityPosts.filter(
             <Users size={36} />
           </div>
 
-          <h1 className="mt-6 text-3xl font-bold">
-            Community Not Found
-          </h1>
+          <h1 className="mt-6 text-3xl font-bold">Community Not Found</h1>
 
           <p className="mt-2 text-sm text-muted">
-            The community you're looking for doesn't exist.
+            {communityLoadError ||
+              "The community you're looking for doesn't exist."}
           </p>
+          {actionError && (
+            <div className="mb-5 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-500">
+              {actionError}
+            </div>
+          )}
 
           <Link
             to="/explore"
@@ -613,7 +730,7 @@ const userPosts = communityPosts.filter(
           </Link>
         </div>
       </div>
-    )
+    );
   }
 
   // --------------------------------------------------
@@ -625,7 +742,6 @@ const userPosts = communityPosts.filter(
       <Navigation />
 
       <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
-
         {/* Back Navigation */}
 
         <Link
@@ -643,7 +759,7 @@ const userPosts = communityPosts.filter(
             <CheckCircle2 size={18} />
             {successMessage}
             <button
-              onClick={() => setSuccessMessage('')}
+              onClick={() => setSuccessMessage("")}
               className="ml-auto"
               aria-label="Dismiss message"
             >
@@ -660,8 +776,7 @@ const userPosts = communityPosts.filter(
           className="relative isolate overflow-hidden rounded-3xl p-6 text-white shadow-lg sm:p-10 lg:p-12"
           style={{
             background:
-              community.banner ??
-              'linear-gradient(135deg, #635bdb, #312e81)',
+              community.banner || "linear-gradient(135deg, #635bdb, #312e81)",
           }}
         >
           <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full border-[35px] border-white/10" />
@@ -669,7 +784,6 @@ const userPosts = communityPosts.filter(
           <div className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
 
           <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-
             {/* Community Information */}
 
             <div className="max-w-3xl">
@@ -718,7 +832,10 @@ const userPosts = communityPosts.filter(
                 <div className="flex items-center gap-2 text-sm text-white/90">
                   <Users size={18} />
                   <span>
-                    <strong>{community.members}</strong> Members
+                    <strong>
+                      {community.memberCount ?? community.members.length}
+                    </strong>{" "}
+                    Members
                   </span>
                 </div>
 
@@ -726,8 +843,8 @@ const userPosts = communityPosts.filter(
                   <MessageCircle size={18} />
                   <span>
                     <strong>
-                      {canViewDiscussions ? communityPosts.length : 'Private'}
-                    </strong>{' '}
+                      {canViewDiscussions ? communityPosts.length : "Private"}
+                    </strong>{" "}
                     Discussions
                   </span>
                 </div>
@@ -755,7 +872,7 @@ const userPosts = communityPosts.filter(
 
                   {!isOwner && (
                     <button
-                      onClick={() => leaveCommunity(community.id)}
+                      onClick={handleCommunityMembership}
                       className="w-full text-center text-xs font-medium text-white/70 transition hover:text-white"
                     >
                       Leave community
@@ -791,10 +908,10 @@ const userPosts = communityPosts.filter(
               {isOwner && (
                 <button
                   onClick={() => {
-                    setShowManagePanel((previous) => !previous)
+                    setShowManagePanel((previous) => !previous);
 
                     if (!showManagePanel) {
-                      openManagePanel()
+                      openManagePanel();
                     }
                   }}
                   className="flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
@@ -804,7 +921,7 @@ const userPosts = communityPosts.filter(
                   <ChevronDown
                     size={16}
                     className={`transition-transform ${
-                      showManagePanel ? 'rotate-180' : ''
+                      showManagePanel ? "rotate-180" : ""
                     }`}
                   />
                 </button>
@@ -819,7 +936,6 @@ const userPosts = communityPosts.filter(
 
         {showManagePanel && isOwner && (
           <section className="mt-7 overflow-hidden rounded-3xl border border-primary/20 bg-surface shadow-sm">
-
             <div className="flex flex-col justify-between gap-4 border-b border-border p-5 sm:flex-row sm:items-center sm:p-7">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -827,9 +943,7 @@ const userPosts = communityPosts.filter(
                 </div>
 
                 <div>
-                  <h2 className="text-xl font-bold">
-                    Community Management
-                  </h2>
+                  <h2 className="text-xl font-bold">Community Management</h2>
 
                   <p className="mt-1 text-sm text-muted">
                     Customize and manage your community.
@@ -847,19 +961,15 @@ const userPosts = communityPosts.filter(
             </div>
 
             <div className="space-y-7 p-5 sm:p-7">
-
               {/* Basic Information */}
 
               <div>
                 <div className="mb-4 flex items-center gap-2">
                   <Edit3 size={18} className="text-primary" />
-                  <h3 className="font-bold">
-                    Basic Information
-                  </h3>
+                  <h3 className="font-bold">Basic Information</h3>
                 </div>
 
                 <div className="grid gap-5 sm:grid-cols-2">
-
                   {/* Name */}
 
                   <div className="sm:col-span-2">
@@ -889,7 +999,9 @@ const userPosts = communityPosts.filter(
 
                     <textarea
                       value={editDescription}
-                      onChange={(event) => setEditDescription(event.target.value)}
+                      onChange={(event) =>
+                        setEditDescription(event.target.value)
+                      }
                       maxLength={300}
                       rows={3}
                       className="w-full resize-none rounded-xl border border-border bg-app-bg px-4 py-3 text-sm text-text outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
@@ -914,7 +1026,7 @@ const userPosts = communityPosts.filter(
                       className="w-full rounded-xl border border-border bg-app-bg px-4 py-3 text-sm text-text outline-none focus:border-primary"
                     >
                       {categories
-                        .filter((category) => category !== 'All')
+                        .filter((category) => category !== "All")
                         .map((category) => (
                           <option key={category} value={category}>
                             {category}
@@ -922,9 +1034,7 @@ const userPosts = communityPosts.filter(
                         ))}
 
                       {!categories.includes(editCategory) && (
-                        <option value={editCategory}>
-                          {editCategory}
-                        </option>
+                        <option value={editCategory}>{editCategory}</option>
                       )}
                     </select>
                   </div>
@@ -944,8 +1054,8 @@ const userPosts = communityPosts.filter(
                           onClick={() => setEditIcon(icon)}
                           className={`flex h-10 w-10 items-center justify-center rounded-lg text-xl transition ${
                             editIcon === icon
-                              ? 'bg-primary/15 ring-2 ring-primary'
-                              : 'hover:bg-primary/10'
+                              ? "bg-primary/15 ring-2 ring-primary"
+                              : "hover:bg-primary/10"
                           }`}
                         >
                           {icon}
@@ -961,9 +1071,7 @@ const userPosts = communityPosts.filter(
               <div className="border-t border-border pt-7">
                 <div className="mb-4 flex items-center gap-2">
                   <Palette size={18} className="text-primary" />
-                  <h3 className="font-bold">
-                    Banner Appearance
-                  </h3>
+                  <h3 className="font-bold">Banner Appearance</h3>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -975,8 +1083,8 @@ const userPosts = communityPosts.filter(
                       style={{ background: banner }}
                       className={`relative h-20 overflow-hidden rounded-xl transition hover:scale-[1.02] ${
                         editBanner === banner
-                          ? 'ring-4 ring-primary ring-offset-2 ring-offset-surface'
-                          : ''
+                          ? "ring-4 ring-primary ring-offset-2 ring-offset-surface"
+                          : ""
                       }`}
                     >
                       {editBanner === banner && (
@@ -999,9 +1107,7 @@ const userPosts = communityPosts.filter(
               <div className="border-t border-border pt-7">
                 <div className="mb-4 flex items-center gap-2">
                   <ShieldCheck size={18} className="text-primary" />
-                  <h3 className="font-bold">
-                    Community Rules
-                  </h3>
+                  <h3 className="font-bold">Community Rules</h3>
                 </div>
 
                 <div className="space-y-3">
@@ -1017,9 +1123,9 @@ const userPosts = communityPosts.filter(
                       <input
                         value={rule}
                         onChange={(event) => {
-                          const updated = [...editRules]
-                          updated[index] = event.target.value
-                          setEditRules(updated)
+                          const updated = [...editRules];
+                          updated[index] = event.target.value;
+                          setEditRules(updated);
                         }}
                         className="min-w-0 flex-1 bg-transparent text-sm text-text outline-none"
                       />
@@ -1047,9 +1153,9 @@ const userPosts = communityPosts.filter(
                     value={newRule}
                     onChange={(event) => setNewRule(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault()
-                        handleAddRule()
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        handleAddRule();
                       }
                     }}
                     maxLength={150}
@@ -1110,9 +1216,7 @@ const userPosts = communityPosts.filter(
                   </div>
 
                   <div className="flex-1">
-                    <h3 className="font-bold text-red-500">
-                      Delete Community
-                    </h3>
+                    <h3 className="font-bold text-red-500">Delete Community</h3>
 
                     <p className="mt-1 text-sm leading-6 text-muted">
                       Permanently delete this community and its locally stored
@@ -1149,11 +1253,9 @@ const userPosts = communityPosts.filter(
               </h2>
 
               <p className="mt-3 text-center text-sm leading-6 text-muted">
-                Are you sure you want to permanently delete{' '}
-                <strong className="text-text">
-                  {community.name}
-                </strong>
-                ? Its locally stored posts and comments will also be removed.
+                Are you sure you want to permanently delete{" "}
+                <strong className="text-text">{community.name}</strong>? Its
+                locally stored posts and comments will also be removed.
               </p>
 
               <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row">
@@ -1180,11 +1282,9 @@ const userPosts = communityPosts.filter(
         ========================================== */}
 
         <div className="mt-10 grid items-start gap-8 lg:grid-cols-3">
-
           {/* DISCUSSION FEED */}
 
           <section className="min-w-0 space-y-6 lg:col-span-2">
-
             {canViewDiscussions ? (
               <>
                 {/* Feed Header */}
@@ -1196,9 +1296,7 @@ const userPosts = communityPosts.filter(
                         <MessageCircle size={19} />
                       </div>
 
-                      <h2 className="text-2xl font-bold">
-                        Discussions
-                      </h2>
+                      <h2 className="text-2xl font-bold">Discussions</h2>
                     </div>
 
                     <p className="mt-2 text-sm text-muted">
@@ -1209,8 +1307,8 @@ const userPosts = communityPosts.filter(
                   {joined && (
                     <button
                       onClick={() => {
-                        setEditingPostId(null)
-                        setShowCreatePost((previous) => !previous)
+                        setEditingPostId(null);
+                        setShowCreatePost((previous) => !previous);
                       }}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-primary-hover"
                     >
@@ -1239,9 +1337,7 @@ const userPosts = communityPosts.filter(
                       </div>
 
                       <div>
-                        <h3 className="font-bold">
-                          Create a Discussion
-                        </h3>
+                        <h3 className="font-bold">Create a Discussion</h3>
 
                         <p className="text-xs text-muted">
                           Share something with your community.
@@ -1250,7 +1346,7 @@ const userPosts = communityPosts.filter(
                     </div>
 
                     <CreatePost
-                      communityId={numericId}
+                      communityId={community._id}
                       onSubmit={handleCreatePost}
                       onClose={() => setShowCreatePost(false)}
                     />
@@ -1267,9 +1363,7 @@ const userPosts = communityPosts.filter(
                       </div>
 
                       <div>
-                        <h3 className="font-bold">
-                          Edit Discussion
-                        </h3>
+                        <h3 className="font-bold">Edit Discussion</h3>
 
                         <p className="text-xs text-muted">
                           Update your discussion details.
@@ -1279,7 +1373,7 @@ const userPosts = communityPosts.filter(
 
                     <CreatePost
                       key={postToEdit.id}
-                      communityId={numericId}
+                      communityId={community._id}
                       initialPost={postToEdit}
                       onSubmit={handleUpdatePost}
                       onClose={() => setEditingPostId(null)}
@@ -1305,7 +1399,8 @@ const userPosts = communityPosts.filter(
                   <div className="space-y-6">
                     {communityPosts.map((post) => {
                       const isPostAuthor =
-                        post.author === CURRENT_USER_NAME
+                        post.authorId === user?.id ||
+                        post.author === user?.name;
 
                       return (
                         <PostCard
@@ -1316,17 +1411,13 @@ const userPosts = communityPosts.filter(
                               ? handleDeletePost
                               : undefined
                           }
-                          onEdit={
-                            isPostAuthor
-                              ? handleEditPost
-                              : undefined
-                          }
+                          onEdit={isPostAuthor ? handleEditPost : undefined}
                           comments={communityComments.filter(
                             (comment) => comment.postId === post.id,
                           )}
                           onAddComment={handleAddComment}
                         />
-                      )
+                      );
                     })}
                   </div>
                 ) : (
@@ -1397,7 +1488,6 @@ const userPosts = communityPosts.filter(
           ========================================== */}
 
           <aside className="space-y-6">
-
             {/* About Community */}
 
             <div className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
@@ -1406,9 +1496,7 @@ const userPosts = communityPosts.filter(
                   <Users size={19} />
                 </div>
 
-                <h3 className="text-lg font-bold">
-                  About Community
-                </h3>
+                <h3 className="text-lg font-bold">About Community</h3>
               </div>
 
               <p className="mt-4 text-sm leading-7 text-muted">
@@ -1419,14 +1507,14 @@ const userPosts = communityPosts.filter(
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted">Members</span>
                   <span className="font-semibold text-text">
-                    {community.members}
+                    {community.memberCount ?? community.members.length}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted">Discussions</span>
                   <span className="font-semibold text-text">
-                    {canViewDiscussions ? communityPosts.length : 'Private'}
+                    {canViewDiscussions ? communityPosts.length : "Private"}
                   </span>
                 </div>
 
@@ -1440,7 +1528,7 @@ const userPosts = communityPosts.filter(
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted">Privacy</span>
                   <span className="font-semibold text-text">
-                    {isPrivate ? 'Private' : 'Public'}
+                    {isPrivate ? "Private" : "Public"}
                   </span>
                 </div>
 
@@ -1453,11 +1541,11 @@ const userPosts = communityPosts.filter(
                   </div>
                 )}
 
-                {community.ownerName && (
+                {community.owner?.name && (
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted">Created by</span>
                     <span className="font-semibold text-text">
-                      {community.ownerName}
+                      {community.owner.name}
                     </span>
                   </div>
                 )}
@@ -1473,9 +1561,7 @@ const userPosts = communityPosts.filter(
                     <ShieldCheck size={19} />
                   </div>
 
-                  <h3 className="text-lg font-bold">
-                    Community Rules
-                  </h3>
+                  <h3 className="text-lg font-bold">Community Rules</h3>
                 </div>
 
                 <ol className="mt-5 space-y-4">
@@ -1497,47 +1583,109 @@ const userPosts = communityPosts.filter(
 
             {/* Moderators */}
 
-            {community.moderators && community.moderators.length > 0 && (
-              <div className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <ShieldCheck size={19} />
-                  </div>
+           {/* Community Members */}
 
-                  <h3 className="text-lg font-bold">
-                    Moderators
-                  </h3>
-                </div>
+{/* Community Members */}
+<div className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+  {/* Header */}
+  <div className="mb-5 flex items-center gap-3">
+    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      <Users size={20} />
+    </div>
 
-                <div className="mt-5 space-y-4">
-                  {community.moderators.map((moderator) => (
-                    <div
-                      key={moderator}
-                      className="flex items-center gap-3"
-                    >
-                      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-primary/10 bg-primary/10 font-bold text-primary">
-                        {moderator.charAt(0).toUpperCase()}
-                      </div>
+    <div>
+      <h3 className="text-lg font-bold text-text">Members</h3>
+      <p className="text-sm text-muted">
+        {community.members.length} community members
+      </p>
+    </div>
+  </div>
 
-                      <div>
-                        <p className="text-sm font-semibold text-text">
-                          {moderator}
-                        </p>
+  {/* Member List */}
+  <div className="space-y-3">
+    {community.members.map((member) => {
+      const memberUser = member.user;
+      const memberId = memberUser._id;
 
-                        <p className="mt-0.5 text-xs text-muted">
-                          Community Moderator
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+      const isCurrentUser = memberId === user?.id;
+      const isMemberOwner = member.role === 'owner';
+      const isModerator = member.role === 'moderator';
+      const isUpdating = updatingMemberId === memberId;
+
+      return (
+        <div
+          key={memberId}
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-app-bg/40 p-3 transition-colors hover:bg-app-bg/70 sm:p-4"
+        >
+          {/* Avatar */}
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/10 bg-primary/10 text-sm font-bold text-primary">
+            {memberUser.avatar ? (
+              <img
+                src={memberUser.avatar}
+                alt={memberUser.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              memberUser.name.charAt(0).toUpperCase()
             )}
+          </div>
+
+          {/* Member Details */}
+          <div className="min-w-0 flex-1">
+            <p className="break-words text-sm font-semibold text-text">
+              {memberUser.name}
+              {isCurrentUser && (
+                <span className="ml-1 font-normal text-muted">(You)</span>
+              )}
+            </p>
+
+            <span
+              className={`mt-1 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                isMemberOwner
+                  ? 'bg-amber-500/10 text-amber-600'
+                  : isModerator
+                    ? 'bg-primary/10 text-primary'
+                    : 'bg-gray-500/10 text-muted'
+              }`}
+            >
+              {isMemberOwner
+                ? 'Owner'
+                : isModerator
+                  ? 'Moderator'
+                  : 'Member'}
+            </span>
+          </div>
+
+          {/* Role Management */}
+          {isOwner && !isMemberOwner && (
+            <button
+              type="button"
+              disabled={isUpdating}
+              onClick={() =>
+                handleMemberRoleChange(
+                  memberId,
+                  isModerator ? 'demote' : 'promote',
+                )
+              }
+              className="ml-auto shrink-0 whitespace-nowrap rounded-lg border border-primary/20 bg-surface px-3 py-2 text-xs font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isUpdating
+                ? 'Updating...'
+                : isModerator
+                  ? 'Demote'
+                  : 'Make Moderator'}
+            </button>
+          )}
+        </div>
+      );
+    })}
+  </div>
+</div>
           </aside>
         </div>
       </main>
     </div>
-  )
+  );
 }
 
 // --------------------------------------------------
@@ -1545,14 +1693,9 @@ const userPosts = communityPosts.filter(
 // --------------------------------------------------
 
 function CommunityDetails() {
-  const { id } = useParams<{ id: string }>()
+  const { id } = useParams<{ id: string }>();
 
-  return (
-    <CommunityDetailsContent
-      key={id}
-      communityId={id}
-    />
-  )
+  return <CommunityDetailsContent key={id} communityId={id} />;
 }
 
-export default CommunityDetails
+export default CommunityDetails;

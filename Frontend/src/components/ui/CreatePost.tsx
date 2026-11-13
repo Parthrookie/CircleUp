@@ -1,19 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Send, X, Image, MessageSquare, ChevronDown } from 'lucide-react'
-import { getAllCommunities } from '../../utils/communityStorage'
+import { getCommunities } from '../../services/communityService'
+import type { Community } from '../../types/community'
 
 interface CreatePostProps {
-  communityId?: number
+  communityId?: string
   initialPost?: {
     id: number
-    communityId: number
+    communityId: string | number
     title: string
     content: string
     tag: string
   }
   onClose?: () => void
   onSubmit?: (post: {
-    communityId: number
+    communityId: string
     title: string
     content: string
     tag: string
@@ -28,10 +29,40 @@ function CreatePost({
 }: CreatePostProps) {
  const [title, setTitle] = useState(initialPost?.title || '')
 const [content, setContent] = useState(initialPost?.content || '')
-const allCommunities = getAllCommunities()
+const [allCommunities, setAllCommunities] = useState<Community[]>([])
+
 const [selectedCommunity, setSelectedCommunity] = useState(
-  (initialPost?.communityId || communityId)?.toString() || '',
+  String(initialPost?.communityId ?? communityId ?? ''),
 )
+
+useEffect(() => {
+  let isMounted = true
+
+  const loadCommunities = async () => {
+    try {
+      const response = await getCommunities()
+
+      if (!isMounted) return
+
+      setAllCommunities(response.communities)
+
+      if (!communityId && !initialPost) {
+        setSelectedCommunity(
+          (previous) => previous || response.communities[0]?._id || '',
+        )
+      }
+    } catch (error) {
+      console.error('Failed to load communities:', error)
+    }
+  }
+
+  loadCommunities()
+
+  return () => {
+    isMounted = false
+  }
+}, [communityId, initialPost?.communityId])
+
 const [tag, setTag] = useState(initialPost?.tag || 'Discussion')
 
   const [error, setError] = useState('')
@@ -59,7 +90,7 @@ const [tag, setTag] = useState(initialPost?.tag || 'Discussion')
     }
 
     onSubmit?.({
-      communityId: Number(selectedCommunity),
+      communityId: selectedCommunity,
       title: title.trim(),
       content: content.trim(),
       tag,
@@ -128,8 +159,8 @@ const [tag, setTag] = useState(initialPost?.tag || 'Discussion')
 
               {allCommunities.map((community) => (
                 <option
-                  key={community.id}
-                  value={community.id}
+                  key={community._id}
+                  value={community._id}
                 >
                   {community.name}
                 </option>

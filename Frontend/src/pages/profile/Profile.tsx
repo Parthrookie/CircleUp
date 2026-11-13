@@ -40,12 +40,11 @@ import {
   toggleSavedPost,
 } from "../../utils/activity";
 
-import { getAllCommunities } from "../../utils/communityStorage";
+import { getCommunities } from "../../services/communityService";
+import type { Community } from "../../types/community";
 import type { Activity } from "../../utils/activity";
 
-const API_URL = import.meta.env.VITE_API_URL
-
-
+const API_URL = import.meta.env.VITE_API_URL;
 
 const availableInterests = [
   { name: "Technology", icon: Code2 },
@@ -184,75 +183,75 @@ function Profile() {
   const [activeTab, setActiveTab] = useState("Posts");
 
   const [isProfileLoading, setIsProfileLoading] = useState(true);
-const [profileError, setProfileError] = useState("");
+  const [profileError, setProfileError] = useState("");
 
- const [profile, setProfile] = useState<ProfileData>(defaultProfile);
- const [isSaving, setIsSaving] = useState(false);
+  const [profile, setProfile] = useState<ProfileData>(defaultProfile);
+  const [isSaving, setIsSaving] = useState(false);
+  const [imageAction, setImageAction] = useState<"avatar" | "cover" | null>(
+    null,
+  );
 
- useEffect(() => {
-  const fetchProfile = async () => {
-    try {
-      setIsProfileLoading(true);
-      setProfileError("");
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        setIsProfileLoading(true);
+        setProfileError("");
 
-      const response = await fetch(`${API_URL}/profile`, {
-        method: "GET",
-        credentials: "include",
-      });
+        const response = await fetch(`${API_URL}/profile`, {
+          method: "GET",
+          credentials: "include",
+        });
 
-      const data = await response.json();
+        const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to load profile.");
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to load profile.");
+        }
+
+        const serverProfile = data.profile;
+
+        const updatedProfile = {
+          name: serverProfile.name,
+          username: serverProfile.username,
+          bio: serverProfile.bio,
+          location: serverProfile.location,
+          joinedDate: serverProfile.createdAt
+            ? new Date(serverProfile.createdAt).toLocaleDateString("en-US", {
+                month: "long",
+                year: "numeric",
+              })
+            : defaultProfile.joinedDate,
+          avatar: serverProfile.name
+            .split(" ")
+            .map((word: string) => word[0])
+            .join("")
+            .toUpperCase()
+            .slice(0, 2),
+          avatarImage: serverProfile.avatarImage || "",
+          coverImage: serverProfile.coverImage || "",
+          interests: serverProfile.interests || [],
+        };
+
+        setProfile((prev) => ({
+          ...prev,
+          ...updatedProfile,
+        }));
+
+        setFormData((prev) => ({
+          ...prev,
+          ...updatedProfile,
+        }));
+      } catch (error) {
+        setProfileError(
+          error instanceof Error ? error.message : "Unable to load profile.",
+        );
+      } finally {
+        setIsProfileLoading(false);
       }
+    };
 
-      const serverProfile = data.profile;
-
-     const updatedProfile = {
-  name: serverProfile.name,
-  username: serverProfile.username,
-  bio: serverProfile.bio,
-  location: serverProfile.location,
-  joinedDate: serverProfile.createdAt
-    ? new Date(serverProfile.createdAt).toLocaleDateString(
-        "en-US",
-        { month: "long", year: "numeric" },
-      )
-    : defaultProfile.joinedDate,
-  avatar: serverProfile.name
-    .split(" ")
-    .map((word: string) => word[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2),
-  avatarImage: serverProfile.avatarImage || "",
-  coverImage: serverProfile.coverImage || "",
-  interests: serverProfile.interests || [],
-};
-
-setProfile((prev) => ({
-  ...prev,
-  ...updatedProfile,
-}));
-
-setFormData((prev) => ({
-  ...prev,
-  ...updatedProfile,
-}));
-
-    } catch (error) {
-      setProfileError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load profile.",
-      );
-    } finally {
-      setIsProfileLoading(false);
-    }
-  };
-
-  fetchProfile();
-}, []);
+    fetchProfile();
+  }, []);
 
   const [myPosts, setMyPosts] = useState<Post[]>(() =>
     getUserPosts(profile.name),
@@ -268,18 +267,32 @@ setFormData((prev) => ({
 
   const { joinedCommunities: joinedCommunityIds } = useCommunities();
 
-  const CURRENT_USER_ID = "demo-user";
+  const [allCommunities, setAllCommunities] = useState<Community[]>([]);
 
-  const allCommunities = getAllCommunities();
+  useEffect(() => {
+    let isMounted = true;
 
-  const joinedCommunities = allCommunities.filter(
-    (community) =>
-      joinedCommunityIds.includes(community.id) ||
-      community.ownerId === CURRENT_USER_ID ||
-      community.memberIds?.includes(CURRENT_USER_ID) ||
-      community.membersList?.some(
-        (member) => member.userId === CURRENT_USER_ID,
-      ),
+    const fetchCommunities = async () => {
+      try {
+        const response = await getCommunities();
+
+        if (isMounted) {
+          setAllCommunities(response.communities);
+        }
+      } catch (error) {
+        console.error("Failed to load communities:", error);
+      }
+    };
+
+    fetchCommunities();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const joinedCommunities = allCommunities.filter((community) =>
+    joinedCommunityIds.includes(community._id),
   );
 
   const communityPreview = joinedCommunities.slice(0, 3);
@@ -299,8 +312,6 @@ setFormData((prev) => ({
   useEffect(() => {
     setMyPosts(getUserPosts(profile.name));
   }, [profile.name, activeTab]);
-
- 
 
   useEffect(() => {
     const updateSavedPosts = () => {
@@ -341,76 +352,73 @@ setFormData((prev) => ({
 
   // Save profile
   // Save profile
-const handleSaveProfile = async () => {
-  try {
-    setIsSaving(true);
+  // Save profile details
+  const handleSaveProfile = async () => {
+    try {
+      setIsSaving(true);
 
-    const response = await fetch(`${API_URL}/profile`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      credentials: "include",
-      body: JSON.stringify({
-        name: formData.name,
-        username: formData.username,
-        bio: formData.bio,
-        location: formData.location,
-        interests: formData.interests,
-        avatarImage: formData.avatarImage,
-        coverImage: formData.coverImage,
-      }),
-    });
+      const response = await fetch(`${API_URL}/profile`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          name: formData.name,
+          username: formData.username,
+          bio: formData.bio,
+          location: formData.location,
+          interests: formData.interests,
+        }),
+      });
 
-    const data = await response.json();
+      const data = await response.json();
 
-    if (!response.ok) {
-      throw new Error(data.message || "Failed to update profile.");
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to update profile.");
+      }
+
+      const serverProfile = data.profile;
+
+      const updatedProfile = {
+        ...formData,
+        name: serverProfile.name,
+        username: serverProfile.username,
+        bio: serverProfile.bio,
+        location: serverProfile.location,
+        avatar: serverProfile.name
+          .split(" ")
+          .map((word: string) => word[0])
+          .join("")
+          .toUpperCase()
+          .slice(0, 2),
+        avatarImage: serverProfile.avatarImage || "",
+        coverImage: serverProfile.coverImage || "",
+        interests: serverProfile.interests || [],
+      };
+
+      setProfile((prev) => ({
+        ...prev,
+        ...updatedProfile,
+      }));
+
+      setFormData((prev) => ({
+        ...prev,
+        ...updatedProfile,
+      }));
+
+      setIsEditing(false);
+      setShowInterestEditor(false);
+
+      alert("Profile updated successfully!");
+    } catch (error) {
+      alert(
+        error instanceof Error ? error.message : "Unable to update profile.",
+      );
+    } finally {
+      setIsSaving(false);
     }
-
-    const serverProfile = data.profile;
-
-    const updatedProfile = {
-      ...formData,
-      name: serverProfile.name,
-      username: serverProfile.username,
-      bio: serverProfile.bio,
-      location: serverProfile.location,
-      avatar: serverProfile.name
-        .split(" ")
-        .map((word: string) => word[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2),
-      avatarImage: serverProfile.avatarImage || "",
-      coverImage: serverProfile.coverImage || "",
-      interests: serverProfile.interests || [],
-    };
-
-    setProfile((prev) => ({
-      ...prev,
-      ...updatedProfile,
-    }));
-
-    setFormData((prev) => ({
-      ...prev,
-      ...updatedProfile,
-    }));
-
-    setIsEditing(false);
-    setShowInterestEditor(false);
-
-    alert("Profile updated successfully!");
-  } catch (error) {
-    alert(
-      error instanceof Error
-        ? error.message
-        : "Unable to update profile.",
-    );
-  } finally {
-    setIsSaving(false);
-  }
-};
+  };
 
   // Toggle interests
   const toggleInterest = (interest: string) => {
@@ -422,70 +430,131 @@ const handleSaveProfile = async () => {
     }));
   };
 
-  // Upload image
-  const handleImageUpload = (
+  // Upload avatar or cover image to Cloudinary
+  const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     type: "avatarImage" | "coverImage",
   ) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
 
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      alert("Please select a valid image file.");
+    const imageType = type === "avatarImage" ? "avatar" : "cover";
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      alert("Only JPEG, PNG and WebP images are allowed.");
+      input.value = "";
       return;
     }
 
     if (file.size > 2 * 1024 * 1024) {
       alert("Please select an image smaller than 2 MB.");
+      input.value = "";
       return;
     }
 
-    const reader = new FileReader();
+    try {
+      setImageAction(imageType);
 
-    reader.onloadend = () => {
-      const image = reader.result as string;
+      const uploadData = new FormData();
+      uploadData.append("image", file);
+
+      const response = await fetch(`${API_URL}/profile/images/${imageType}`, {
+        method: "POST",
+        credentials: "include",
+        body: uploadData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Image upload failed.");
+      }
+
+      const imageUrl = data.image?.url;
+
+      if (!imageUrl) {
+        throw new Error("Image URL was not returned by the server.");
+      }
 
       setProfile((prev) => ({
         ...prev,
-        [type]: image,
+        [type]: imageUrl,
       }));
 
       setFormData((prev) => ({
         ...prev,
-        [type]: image,
+        [type]: imageUrl,
       }));
-    };
 
-    reader.readAsDataURL(file);
+      window.dispatchEvent(new Event("circleUpProfileUpdated"));
 
-    e.target.value = "";
+      alert(
+        imageType === "avatar"
+          ? "Profile picture updated successfully!"
+          : "Cover image updated successfully!",
+      );
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Unable to upload image.");
+    } finally {
+      setImageAction(null);
+      input.value = "";
+    }
   };
 
-  // Reset profile picture
+  // Remove avatar or cover image from Cloudinary
+  const removeProfileImage = async (type: "avatarImage" | "coverImage") => {
+    const imageType = type === "avatarImage" ? "avatar" : "cover";
+
+    try {
+      setImageAction(imageType);
+
+      const response = await fetch(`${API_URL}/profile/images/${imageType}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Image removal failed.");
+      }
+
+      setProfile((prev) => ({
+        ...prev,
+        [type]: "",
+      }));
+
+      setFormData((prev) => ({
+        ...prev,
+        [type]: "",
+      }));
+
+      window.dispatchEvent(new Event("circleUpProfileUpdated"));
+
+      alert(
+        imageType === "avatar"
+          ? "Profile picture removed successfully!"
+          : "Cover image removed successfully!",
+      );
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Unable to remove image.");
+    } finally {
+      setImageAction(null);
+    }
+  };
+
+  // Remove profile picture
   const removeAvatar = () => {
-    setProfile((prev) => ({
-      ...prev,
-      avatarImage: "",
-    }));
-
-    setFormData((prev) => ({
-      ...prev,
-      avatarImage: "",
-    }));
+    removeProfileImage("avatarImage");
   };
 
-  // Reset cover
+  // Remove cover image
   const removeCover = () => {
-    setProfile((prev) => ({
-      ...prev,
-      coverImage: "",
-    }));
-
-    setFormData((prev) => ({
-      ...prev,
-      coverImage: "",
-    }));
+    removeProfileImage("coverImage");
   };
 
   const openEditor = () => {
@@ -572,6 +641,7 @@ const handleSaveProfile = async () => {
               {profile.coverImage && (
                 <button
                   type="button"
+                  disabled={imageAction !== null}
                   onClick={removeCover}
                   aria-label="Remove cover"
                   className="flex h-10 w-10 items-center justify-center rounded-xl bg-black/30 text-white backdrop-blur-md transition hover:bg-red-500"
@@ -582,6 +652,7 @@ const handleSaveProfile = async () => {
 
               <button
                 type="button"
+                disabled={imageAction !== null}
                 onClick={() => coverInputRef.current?.click()}
                 className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/25 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-md transition hover:bg-black/45"
               >
@@ -592,8 +663,9 @@ const handleSaveProfile = async () => {
               <input
                 ref={coverInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
+                disabled={imageAction !== null}
                 onChange={(e) => handleImageUpload(e, "coverImage")}
               />
             </div>
@@ -624,6 +696,7 @@ const handleSaveProfile = async () => {
 
                   <button
                     type="button"
+                    disabled={imageAction !== null}
                     onClick={() => avatarInputRef.current?.click()}
                     aria-label="Change profile picture"
                     className="absolute -bottom-2 -right-2 flex h-10 w-10 items-center justify-center rounded-xl border-[3px] border-surface bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg transition hover:scale-110"
@@ -634,8 +707,9 @@ const handleSaveProfile = async () => {
                   <input
                     ref={avatarInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     className="hidden"
+                    disabled={imageAction !== null}
                     onChange={(e) => handleImageUpload(e, "avatarImage")}
                   />
                 </motion.div>
@@ -660,6 +734,7 @@ const handleSaveProfile = async () => {
                 {profile.avatarImage && (
                   <button
                     type="button"
+                    disabled={imageAction !== null}
                     onClick={removeAvatar}
                     className="flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-muted transition hover:border-red-500/30 hover:bg-red-500/5 hover:text-red-500"
                   >
@@ -1150,17 +1225,18 @@ const handleSaveProfile = async () => {
                       <div className="space-y-3">
                         {communityPreview.map((community, index) => (
                           <motion.div
-                            key={community.id}
+                            key={community._id}
                             initial={{ opacity: 0, x: 15 }}
                             animate={{ opacity: 1, x: 0 }}
                             transition={{ delay: index * 0.08 }}
                           >
                             <Link
-                              to={`/community/${community.id}`}
+                              to={`/community/${community._id}`}
                               className="group flex items-center gap-4 rounded-2xl border border-border bg-surface p-4 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/5"
                             >
                               <div
-                                className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${community.color} text-2xl transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3`}
+                                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-2xl transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3"
+                                style={{ backgroundColor: community.color }}
                               >
                                 <span
                                   role="img"
@@ -1180,7 +1256,7 @@ const handleSaveProfile = async () => {
                                 </p>
 
                                 <p className="mt-1 text-xs text-muted">
-                                  {community.members} members
+                                  {community.members.length} members
                                 </p>
                               </div>
 
@@ -1247,7 +1323,7 @@ const handleSaveProfile = async () => {
                       <div className="space-y-4">
                         {savedPosts.map((post, index) => {
                           const community = allCommunities.find(
-                            (item) => item.id === post.communityId,
+                            (item) => item._id === String(post.communityId),
                           );
 
                           return (
@@ -1385,7 +1461,7 @@ const handleSaveProfile = async () => {
                       <div className="space-y-4">
                         {activities.map((activity, index) => {
                           const community = allCommunities.find(
-                            (item) => item.id === activity.communityId,
+                            (item) => item._id === String(activity.communityId),
                           );
 
                           const communityName =
@@ -1706,13 +1782,14 @@ const handleSaveProfile = async () => {
                   Cancel
                 </button>
 
-                <button disabled={isSaving}
+                <button
+                  disabled={isSaving}
                   type="button"
                   onClick={
-  showInterestEditor && isEditing
-    ? () => setShowInterestEditor(false)
-    : handleSaveProfile
-}
+                    showInterestEditor && isEditing
+                      ? () => setShowInterestEditor(false)
+                      : handleSaveProfile
+                  }
                   className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-primary/20 transition hover:-translate-y-0.5 hover:shadow-lg"
                 >
                   <Save size={16} />
