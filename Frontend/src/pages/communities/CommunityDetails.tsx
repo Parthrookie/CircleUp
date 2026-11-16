@@ -5,13 +5,12 @@ import { useEffect, useState } from "react";
 
 import CreatePost from "../../components/ui/CreatePost";
 import PostCard from "../../components/ui/PostCard";
-import Navigation from "../../components/layout/Navigation";
 
-import type { Comment } from "../../types/comment";
-import type { Post } from "../../data/posts";
-import type { Community } from "../../types/community";
 
-import { posts } from "../../data/posts";
+import type { ApiComment } from "../../types/comment";
+import type { ApiPost } from "../../types/post";
+import type { Community, CommunityJoinRequest } from "../../types/community";
+
 import { categories } from "../../data/communities";
 
 import {
@@ -37,16 +36,36 @@ import {
   Globe2,
 } from "lucide-react";
 
-import { addActivity, removePostActivities } from "../../utils/activity";
+import {
+  addActivity,
+  removePostActivities,
+  getSavedPosts,
+} from "../../utils/activity";
 
 import {
   getCommunityById,
   updateCommunity,
   deleteCommunity,
   requestToJoinCommunity,
+  getJoinRequests,
+  approveJoinRequest,
+  rejectJoinRequest,
   promoteMember,
-  demoteModerator
+  demoteModerator,
 } from "../../services/communityService";
+
+import {
+  getCommunityPosts,
+  createPost,
+  updatePost,
+  deletePost,
+  type CreatePostInput,
+  type UpdatePostInput,
+} from "../../services/postService";
+
+import { getPostComments } from "../../services/commentService";
+
+import { usePostComments } from "../../hooks/Comment/usePostComments";
 
 const COMMUNITY_ICONS = [
   "🌟",
@@ -122,9 +141,22 @@ function CommunityDetailsContent({
   const [communityLoadError, setCommunityLoadError] = useState("");
   const [actionError, setActionError] = useState("");
 
-  const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null)
+  const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
 
-  // Load community from MongoDB
+  const [pendingJoinRequests, setPendingJoinRequests] = useState<
+    CommunityJoinRequest[]
+  >([]);
+
+  const [isLoadingJoinRequests, setIsLoadingJoinRequests] = useState(false);
+
+  const [updatingJoinRequestUserId, setUpdatingJoinRequestUserId] = useState<
+    string | null
+  >(null);
+
+  // --------------------------------------------------
+  // Load Community
+  // --------------------------------------------------
+
   useEffect(() => {
     let isMounted = true;
 
@@ -134,6 +166,8 @@ function CommunityDetailsContent({
         setIsCommunityLoading(false);
         return;
       }
+
+      setIsCommunityLoading(true);
 
       try {
         const response = await getCommunityById(communityId);
@@ -145,6 +179,7 @@ function CommunityDetailsContent({
       } catch (error) {
         if (isMounted) {
           setCommunity(undefined);
+
           setCommunityLoadError(
             error instanceof Error
               ? error.message
@@ -167,7 +202,10 @@ function CommunityDetailsContent({
 
   const currentUserId = user?.id;
 
+  // --------------------------------------------------
   // Membership
+  // --------------------------------------------------
+
   const contextJoined = community ? isJoined(community._id) : false;
 
   const isOwner = Boolean(
@@ -181,21 +219,169 @@ function CommunityDetailsContent({
       (member) => String(member.user?._id ?? member.user) === currentUserId,
     ) ?? false;
 
-  const joined = contextJoined || isOwner || isListedMember;
+  const joined =
+    Boolean(community?.isJoined) || contextJoined || isOwner || isListedMember;
+
+  const isModerator =
+    community?.members.some(
+      (member) =>
+        String(member.user?._id ?? member.user) === currentUserId &&
+        member.role === "moderator",
+    ) ?? false;
 
   const isPrivate = community?.privacy === "private";
 
   const canViewDiscussions = !isPrivate || joined;
 
   const existingRequest =
-    community?.joinRequests.some(
+    Boolean(community?.hasRequestedToJoin) ||
+    (community?.joinRequests.some(
       (request) => String(request.user?._id ?? request.user) === currentUserId,
-    ) ?? false;
+    ) ??
+      false);
 
-  const moderators =
-    community?.members.filter((member) => member.role === "moderator") ?? [];
+  // --------------------------------------------------
+  // Post and Comment State
+  // --------------------------------------------------
 
-  // Refresh community from MongoDB
+  const [communityPosts, setCommunityPosts] = useState<ApiPost[]>([]);
+
+  const [communityComments, setCommunityComments] = useState<
+    Record<string, ApiComment[]>
+  >({});
+
+  const [isLoadingPosts, setIsLoadingPosts] = useState(false);
+
+  const [postActionError, setPostActionError] = useState("");
+
+  const [showCreatePost, setShowCreatePost] = useState(false);
+
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+
+  const {
+    handleAddComment,
+    handleEditComment,
+    handleDeleteComment,
+    handleToggleCommentLike,
+  } = usePostComments({
+    getPost: (postId) => communityPosts.find((post) => post._id === postId),
+
+    updateComments: (postId, updater) => {
+      setCommunityComments((previous) => ({
+        ...previous,
+        [postId]: updater(previous[postId] ?? []),
+      }));
+    },
+
+    updateCommentCount: (postId, difference) => {
+      setCommunityPosts((previous) =>
+        previous.map((post) =>
+          post._id === postId
+            ? {
+                ...post,
+                commentCount: Math.max(
+                  0,
+                  (post.commentCount ??
+                    communityComments[postId]?.length ??
+                    0) + difference,
+                ),
+              }
+            : post,
+        ),
+      );
+    },
+  });
+
+  // --------------------------------------------------
+  // Load Posts and Their Comments from Backend
+  // --------------------------------------------------
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadPosts = async () => {
+      if (!community?._id || !joined) {
+        setCommunityPosts([]);
+        setCommunityComments({});
+        setIsLoadingPosts(false);
+        setPostActionError("");
+        return;
+      }
+
+      setIsLoadingPosts(true);
+      setPostActionError("");
+
+      try {
+        const response = await getCommunityPosts(community._id);
+
+        if (!isMounted) return;
+
+        const fetchedPosts = response.posts ?? [];
+
+        setCommunityPosts(fetchedPosts);
+
+        // Load comments for the posts currently displayed.
+        const commentResults = await Promise.all(
+          fetchedPosts.map(async (post) => {
+            try {
+              const commentResponse = await getPostComments(post._id);
+
+              return {
+                postId: post._id,
+                comments: commentResponse.comments ?? [],
+              };
+            } catch (error) {
+              console.error(
+                `Unable to load comments for post ${post._id}:`,
+                error,
+              );
+
+              return {
+                postId: post._id,
+                comments: [],
+              };
+            }
+          }),
+        );
+
+        if (!isMounted) return;
+
+        const commentsMap: Record<string, ApiComment[]> = {};
+
+        commentResults.forEach((result) => {
+          commentsMap[result.postId] = result.comments;
+        });
+
+        setCommunityComments(commentsMap);
+      } catch (error) {
+        if (isMounted) {
+          setCommunityPosts([]);
+          setCommunityComments({});
+
+          setPostActionError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load community discussions.",
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingPosts(false);
+        }
+      }
+    };
+
+    loadPosts();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [community?._id, joined]);
+
+  // --------------------------------------------------
+  // Refresh Community
+  // --------------------------------------------------
+
   const refreshCommunity = async () => {
     if (!communityId) return;
 
@@ -207,10 +393,10 @@ function CommunityDetailsContent({
     }
   };
 
-  const [showCreatePost, setShowCreatePost] = useState(false);
-  const [editingPostId, setEditingPostId] = useState<number | null>(null);
-
+  // --------------------------------------------------
   // Management UI
+  // --------------------------------------------------
+
   const [showManagePanel, setShowManagePanel] = useState(false);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
 
@@ -224,6 +410,90 @@ function CommunityDetailsContent({
 
   const [editError, setEditError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+
+  // --------------------------------------------------
+  // Load Pending Join Requests
+  // --------------------------------------------------
+
+  useEffect(() => {
+    if (!isOwner || !isPrivate || !community?._id) {
+      setPendingJoinRequests([]);
+      return;
+    }
+
+    let isMounted = true;
+
+    const loadJoinRequests = async () => {
+      setIsLoadingJoinRequests(true);
+
+      try {
+        const response = await getJoinRequests(community._id);
+
+        if (isMounted) {
+          setPendingJoinRequests(response.joinRequests ?? []);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setActionError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load join requests.",
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingJoinRequests(false);
+        }
+      }
+    };
+
+    loadJoinRequests();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isOwner, isPrivate, community?._id]);
+
+  // --------------------------------------------------
+  // Approve / Reject Join Requests
+  // --------------------------------------------------
+
+  const handleJoinRequestDecision = async (
+    requestedUserId: string,
+    action: "approve" | "reject",
+  ) => {
+    if (!community || !isOwner) return;
+
+    setUpdatingJoinRequestUserId(requestedUserId);
+    setActionError("");
+    setSuccessMessage("");
+
+    try {
+      if (action === "approve") {
+        await approveJoinRequest(community._id, requestedUserId);
+        setSuccessMessage("Join request approved.");
+      } else {
+        await rejectJoinRequest(community._id, requestedUserId);
+        setSuccessMessage("Join request rejected.");
+      }
+
+      const [communityResponse, requestsResponse] = await Promise.all([
+        getCommunityById(community._id),
+        getJoinRequests(community._id),
+      ]);
+
+      setCommunity(communityResponse.community);
+      setPendingJoinRequests(requestsResponse.joinRequests ?? []);
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Unable to update the join request.",
+      );
+    } finally {
+      setUpdatingJoinRequestUserId(null);
+    }
+  };
 
   // --------------------------------------------------
   // Initialize Edit Form
@@ -340,27 +610,25 @@ function CommunityDetailsContent({
       localStorage.removeItem(`circleUpPosts-${community._id}`);
       localStorage.removeItem(`circleUpComments-${community._id}`);
 
-      const communityPostIds = new Set([
-        ...posts
-          .filter((post) => String(post.communityId) === community._id)
-          .map((post) => post.id),
+      // Remove this community's post activities.
+      communityPosts.forEach((post) => {
+        removePostActivities(post._id, community._id);
+      });
 
-        ...communityPosts.map((post) => post.id),
-      ]);
+      // Remove this community's posts from saved posts.
+      const communityPostIds = new Set(communityPosts.map((post) => post._id));
 
       try {
-        const saved = localStorage.getItem("circleUpSavedPosts");
+        const savedIds = getSavedPosts();
 
-        if (saved) {
-          const savedIds: number[] = JSON.parse(saved);
+        localStorage.setItem(
+          "circleUpSavedPosts",
+          JSON.stringify(
+            savedIds.filter((id) => !communityPostIds.has(String(id))),
+          ),
+        );
 
-          localStorage.setItem(
-            "circleUpSavedPosts",
-            JSON.stringify(savedIds.filter((id) => !communityPostIds.has(id))),
-          );
-
-          window.dispatchEvent(new Event("circleUpSavedPostsUpdated"));
-        }
+        window.dispatchEvent(new Event("circleUpSavedPostsUpdated"));
       } catch (error) {
         console.error("Failed to clean saved posts:", error);
       }
@@ -383,7 +651,7 @@ function CommunityDetailsContent({
     setActionError("");
 
     try {
-      // Leave an already joined community
+      // Leave an already joined community.
       if (joined) {
         await leaveCommunity(community._id);
         await refreshCommunity();
@@ -392,7 +660,7 @@ function CommunityDetailsContent({
         return;
       }
 
-      // Request access to a private community
+      // Request access to a private community.
       if (isPrivate) {
         if (existingRequest) return;
 
@@ -402,17 +670,7 @@ function CommunityDetailsContent({
           previous
             ? {
                 ...previous,
-                joinRequests: [
-                  ...previous.joinRequests,
-                  {
-                    user: {
-                      _id: user.id,
-                      name: user.name,
-                      avatar: user.avatar,
-                    },
-                    requestedAt: new Date().toISOString(),
-                  },
-                ],
+                hasRequestedToJoin: true,
               }
             : previous,
         );
@@ -421,7 +679,7 @@ function CommunityDetailsContent({
         return;
       }
 
-      // Join a public community
+      // Join a public community.
       await joinCommunity(community._id);
 
       addActivity({
@@ -443,139 +701,71 @@ function CommunityDetailsContent({
   };
 
   // --------------------------------------------------
-  // Comments - Local Storage
-  // --------------------------------------------------
-
-  const [communityComments, setCommunityComments] = useState<Comment[]>(() => {
-    if (!communityId) return [];
-
-    try {
-      const savedComments = localStorage.getItem(
-        `circleUpComments-${communityId}`,
-      );
-
-      return savedComments ? (JSON.parse(savedComments) as Comment[]) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    if (!communityId) return;
-
-    localStorage.setItem(
-      `circleUpComments-${communityId}`,
-      JSON.stringify(communityComments),
-    );
-  }, [communityComments, communityId]);
-
-  // --------------------------------------------------
-  // Posts - Local Storage
-  // --------------------------------------------------
-
-  const [communityPosts, setCommunityPosts] = useState<Post[]>(() => {
-    if (!communityId) return [];
-
-    const existingPosts = posts.filter(
-      (post) => String(post.communityId) === communityId,
-    );
-
-    try {
-      const savedPosts = localStorage.getItem(`circleUpPosts-${communityId}`);
-
-      if (!savedPosts) return existingPosts;
-
-      const userPosts = JSON.parse(savedPosts) as Post[];
-
-      return [
-        ...userPosts,
-        ...existingPosts.filter(
-          (original) =>
-            !userPosts.some(
-              (saved) =>
-                saved.id === original.id &&
-                saved.communityId === original.communityId,
-            ),
-        ),
-      ];
-    } catch {
-      return existingPosts;
-    }
-  });
-
-  useEffect(() => {
-    if (!communityId) return;
-    const userPosts = communityPosts.filter(
-      (post) =>
-        !posts.some(
-          (original) =>
-            original.id === post.id &&
-            original.communityId === post.communityId,
-        ),
-    );
-
-    localStorage.setItem(
-      `circleUpPosts-${communityId}`,
-      JSON.stringify(userPosts),
-    );
-  }, [communityPosts, communityId]);
-
-  // --------------------------------------------------
   // Create Post
   // --------------------------------------------------
 
-  const handleCreatePost = (newPost: {
-    communityId: string;
-    title: string;
-    content: string;
-    tag: string;
-  }) => {
-    if (!community || !joined || !user) return;
+  const handleCreatePost = async (newPost: CreatePostInput) => {
+    if (!community) return;
+    try {
+      const response = await createPost({
+        ...newPost,
+        communityId: community._id,
+      });
 
-    const post: Post = {
-      id: Date.now(),
-      communityId: community._id,
-      authorId: user.id,
-      author: user.name,
-      avatar: user.avatar || user.name.slice(0, 2).toUpperCase(),
-      time: "Just now",
-      title: newPost.title,
-      content: newPost.content,
-      likes: 0,
-      comments: 0,
-      tag: newPost.tag,
-    };
+      setCommunityPosts((previous) => [response.post, ...previous]);
 
-    setCommunityPosts((previousPosts) => [post, ...previousPosts]);
+      setCommunityComments((previous) => ({
+        ...previous,
+        [response.post._id]: [],
+      }));
 
-    addActivity({
-      type: "post",
-      postId: post.id,
-      postTitle: post.title,
-      communityId: community._id,
-      communityName: community.name,
-    });
+      addActivity({
+        type: "post",
+        postId: response.post._id,
+        postTitle: response.post.title,
+        communityId: community._id,
+        communityName: community.name,
+      });
 
-    setShowCreatePost(false);
+      setShowCreatePost(false);
+    } catch (error) {
+      setPostActionError(
+        error instanceof Error ? error.message : "Unable to create post.",
+      );
+
+      throw error;
+    }
   };
 
   // --------------------------------------------------
   // Delete Post
   // --------------------------------------------------
 
-  const handleDeletePost = (postId: number) => {
-    setCommunityPosts((previousPosts) =>
-      previousPosts.filter((post) => post.id !== postId),
-    );
+  const handleDeletePost = async (postId: string) => {
+    if (!community) return;
 
-    setCommunityComments((previousComments) =>
-      previousComments.filter((comment) => comment.postId !== postId),
-    );
+    setPostActionError("");
 
-    localStorage.removeItem(`circleUpLiked-${postId}`);
+    try {
+      await deletePost(postId);
 
-    if (community) {
+      setCommunityPosts((previousPosts) =>
+        previousPosts.filter((post) => post._id !== postId),
+      );
+
+      setCommunityComments((previousComments) => {
+        const updatedComments = { ...previousComments };
+        delete updatedComments[postId];
+        return updatedComments;
+      });
+
+      localStorage.removeItem(`circleUpLiked-${postId}`);
+
       removePostActivities(postId, community._id);
+    } catch (error) {
+      setPostActionError(
+        error instanceof Error ? error.message : "Unable to delete post.",
+      );
     }
   };
 
@@ -583,116 +773,100 @@ function CommunityDetailsContent({
   // Edit Post
   // --------------------------------------------------
 
-  const handleEditPost = (postId: number) => {
-    setShowCreatePost(false);
+  const handleEditPost = (postId: string) => {
     setEditingPostId(postId);
+    setShowCreatePost(false);
+    setPostActionError("");
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
   // --------------------------------------------------
   // Update Post
   // --------------------------------------------------
 
-  const handleUpdatePost = (updatedPost: {
-    communityId: string;
-    title: string;
-    content: string;
-    tag: string;
-  }) => {
-    if (editingPostId === null) return;
+  const handleUpdatePost = async (updatedPost: UpdatePostInput) => {
+    try {
+      const response = await updatePost(editingPostId!, {
+        title: updatedPost.title,
+        content: updatedPost.content,
+        tag: updatedPost.tag,
+        media: updatedPost.media,
+        hashtags: updatedPost.hashtags,
+        mentions: updatedPost.mentions,
+        isSpoiler: updatedPost.isSpoiler,
+        spoilerLabel: updatedPost.spoilerLabel,
+        linkPreview: updatedPost.linkPreview,
+      });
 
-    setCommunityPosts((previousPosts) =>
-      previousPosts.map((post) =>
-        post.id === editingPostId
-          ? {
-              ...post,
-              title: updatedPost.title,
-              content: updatedPost.content,
-              tag: updatedPost.tag,
-            }
-          : post,
-      ),
-    );
+      setCommunityPosts((previous) =>
+        previous.map((post) =>
+          post._id === response.post._id ? response.post : post,
+        ),
+      );
 
-    setEditingPostId(null);
+      setEditingPostId(null);
+    } catch (error) {
+      setPostActionError(
+        error instanceof Error ? error.message : "Unable to update post.",
+      );
+
+      throw error;
+    }
   };
 
   // --------------------------------------------------
   // Add Comment
   // --------------------------------------------------
 
-  const handleAddComment = (postId: number, content: string) => {
-    if (!community) return;
+  const postToEdit = communityPosts.find((post) => post._id === editingPostId);
 
-    const newComment: Comment = {
-      id: Date.now(),
-      postId,
-      author: user?.name || "Unknown User",
-      avatar: user?.avatar || user?.name?.slice(0, 2).toUpperCase() || "CU",
-      content,
-      time: "Just now",
-    };
+  // --------------------------------------------------
+  // Member Role Management
+  // --------------------------------------------------
 
-    setCommunityComments((previousComments) => [
-      ...previousComments,
-      newComment,
-    ]);
+  const handleMemberRoleChange = async (
+    memberId: string,
+    action: "promote" | "demote",
+  ) => {
+    if (!community || !isOwner) return;
 
-    const targetPost = communityPosts.find((post) => post.id === postId);
+    setUpdatingMemberId(memberId);
+    setActionError("");
+    setSuccessMessage("");
 
-    addActivity({
-      type: "comment",
-      postId,
-      postTitle: targetPost?.title,
-      communityId: community._id,
-      communityName: community.name,
-    });
-  };
+    try {
+      if (action === "promote") {
+        await promoteMember(community._id, memberId);
+        setSuccessMessage("Member promoted to moderator.");
+      } else {
+        await demoteModerator(community._id, memberId);
+        setSuccessMessage("Moderator demoted to member.");
+      }
 
-  const postToEdit = communityPosts.find((post) => post.id === editingPostId);
-
-
-
-const handleMemberRoleChange = async (
-  memberId: string,
-  action: 'promote' | 'demote',
-) => {
-  if (!community || !isOwner) return
-
-  setUpdatingMemberId(memberId)
-  setActionError('')
-  setSuccessMessage('')
-
-  try {
-    if (action === 'promote') {
-      await promoteMember(community._id, memberId)
-      setSuccessMessage('Member promoted to moderator.')
-    } else {
-      await demoteModerator(community._id, memberId)
-      setSuccessMessage('Moderator demoted to member.')
+      await refreshCommunity();
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Unable to update member role.",
+      );
+    } finally {
+      setUpdatingMemberId(null);
     }
-
-    await refreshCommunity()
-  } catch (error) {
-    setActionError(
-      error instanceof Error
-        ? error.message
-        : 'Unable to update member role.',
-    )
-  } finally {
-    setUpdatingMemberId(null)
-  }
-}
-
+  };
 
   // --------------------------------------------------
   // Community Not Found
   // --------------------------------------------------
+
   if (isCommunityLoading) {
     return (
       <div className="min-h-screen bg-app-bg text-text">
-        <Navigation />
-
-        <div className="flex min-h-[70vh] items-center justify-center">
+          <div className="flex min-h-[70vh] items-center justify-center">
           <p className="text-sm font-medium text-muted">Loading community...</p>
         </div>
       </div>
@@ -702,7 +876,7 @@ const handleMemberRoleChange = async (
   if (!community) {
     return (
       <div className="min-h-screen bg-app-bg text-text">
-        <Navigation />
+       
 
         <div className="flex min-h-[70vh] flex-col items-center justify-center px-5 text-center">
           <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-primary/10 text-primary">
@@ -715,6 +889,7 @@ const handleMemberRoleChange = async (
             {communityLoadError ||
               "The community you're looking for doesn't exist."}
           </p>
+
           {actionError && (
             <div className="mb-5 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-500">
               {actionError}
@@ -739,7 +914,7 @@ const handleMemberRoleChange = async (
 
   return (
     <div className="min-h-screen bg-app-bg text-text">
-      <Navigation />
+     
 
       <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
         {/* Back Navigation */}
@@ -758,6 +933,7 @@ const handleMemberRoleChange = async (
           <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-600">
             <CheckCircle2 size={18} />
             {successMessage}
+
             <button
               onClick={() => setSuccessMessage("")}
               className="ml-auto"
@@ -784,8 +960,6 @@ const handleMemberRoleChange = async (
           <div className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
 
           <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-            {/* Community Information */}
-
             <div className="max-w-3xl">
               <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-4xl shadow-lg backdrop-blur">
                 {community.icon}
@@ -903,8 +1077,6 @@ const handleMemberRoleChange = async (
                 </button>
               )}
 
-              {/* Owner Management Button */}
-
               {isOwner && (
                 <button
                   onClick={() => {
@@ -970,8 +1142,6 @@ const handleMemberRoleChange = async (
                 </div>
 
                 <div className="grid gap-5 sm:grid-cols-2">
-                  {/* Name */}
-
                   <div className="sm:col-span-2">
                     <label className="mb-2 block text-sm font-semibold">
                       Community Name
@@ -989,8 +1159,6 @@ const handleMemberRoleChange = async (
                       {editName.length}/40
                     </p>
                   </div>
-
-                  {/* Description */}
 
                   <div className="sm:col-span-2">
                     <label className="mb-2 block text-sm font-semibold">
@@ -1012,8 +1180,6 @@ const handleMemberRoleChange = async (
                       {editDescription.length}/300
                     </p>
                   </div>
-
-                  {/* Category */}
 
                   <div>
                     <label className="mb-2 block text-sm font-semibold">
@@ -1038,8 +1204,6 @@ const handleMemberRoleChange = async (
                       )}
                     </select>
                   </div>
-
-                  {/* Icon */}
 
                   <div>
                     <label className="mb-2 block text-sm font-semibold">
@@ -1219,8 +1383,8 @@ const handleMemberRoleChange = async (
                     <h3 className="font-bold text-red-500">Delete Community</h3>
 
                     <p className="mt-1 text-sm leading-6 text-muted">
-                      Permanently delete this community and its locally stored
-                      posts and comments. This action cannot be undone.
+                      Permanently delete this community and its posts and
+                      comments. This action cannot be undone.
                     </p>
 
                     <button
@@ -1233,6 +1397,119 @@ const handleMemberRoleChange = async (
                   </div>
                 </div>
               </div>
+            </div>
+          </section>
+        )}
+
+        {/* ==========================================
+            PENDING JOIN REQUESTS
+        ========================================== */}
+
+        {isOwner && isPrivate && (
+          <section className="mt-7 overflow-hidden rounded-3xl border border-primary/20 bg-surface shadow-sm">
+            <div className="flex flex-col justify-between gap-3 border-b border-border p-5 sm:flex-row sm:items-center sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Users size={21} />
+                </div>
+
+                <div>
+                  <h2 className="text-xl font-bold">Pending Join Requests</h2>
+
+                  <p className="mt-1 text-sm text-muted">
+                    Review people who want to join your private community.
+                  </p>
+                </div>
+              </div>
+
+              <span className="w-fit rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">
+                {pendingJoinRequests.length} Pending
+              </span>
+            </div>
+
+            <div className="space-y-3 p-5 sm:p-6">
+              {actionError && (
+                <div className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                  <AlertTriangle size={17} />
+                  {actionError}
+                </div>
+              )}
+
+              {isLoadingJoinRequests ? (
+                <p className="rounded-xl border border-border bg-app-bg p-5 text-center text-sm text-muted">
+                  Loading join requests...
+                </p>
+              ) : pendingJoinRequests.length > 0 ? (
+                <div className="space-y-3">
+                  {pendingJoinRequests.map((request) => {
+                    const requester = request.user;
+                    const requesterId = requester._id;
+                    const isUpdating =
+                      updatingJoinRequestUserId === requesterId;
+
+                    return (
+                      <div
+                        key={requesterId}
+                        className="flex flex-col gap-3 rounded-xl border border-border bg-app-bg/50 p-4 sm:flex-row sm:items-center"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-sm font-bold text-primary">
+                            {requester.avatar ? (
+                              <img
+                                src={requester.avatar}
+                                alt={requester.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              requester.name.charAt(0).toUpperCase()
+                            )}
+                          </div>
+
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-text">
+                              {requester.name}
+                            </p>
+
+                            <p className="text-xs text-muted">
+                              {requester.username
+                                ? `@${requester.username}`
+                                : "Wants to join"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() =>
+                              handleJoinRequestDecision(requesterId, "reject")
+                            }
+                            className="flex-1 rounded-lg border border-red-500/30 px-4 py-2.5 text-xs font-semibold text-red-500 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                          >
+                            Reject
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() =>
+                              handleJoinRequestDecision(requesterId, "approve")
+                            }
+                            className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                          >
+                            {isUpdating ? "Updating..." : "Approve"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted">
+                  There are no pending join requests.
+                </p>
+              )}
             </div>
           </section>
         )}
@@ -1255,7 +1532,7 @@ const handleMemberRoleChange = async (
               <p className="mt-3 text-center text-sm leading-6 text-muted">
                 Are you sure you want to permanently delete{" "}
                 <strong className="text-text">{community.name}</strong>? Its
-                locally stored posts and comments will also be removed.
+                posts and comments will also be removed.
               </p>
 
               <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row">
@@ -1308,6 +1585,7 @@ const handleMemberRoleChange = async (
                     <button
                       onClick={() => {
                         setEditingPostId(null);
+                        setPostActionError("");
                         setShowCreatePost((previous) => !previous);
                       }}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-primary-hover"
@@ -1326,6 +1604,23 @@ const handleMemberRoleChange = async (
                     </button>
                   )}
                 </div>
+
+                {/* Post Error */}
+
+                {postActionError && (
+                  <div className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                    <AlertTriangle size={17} />
+                    <span>{postActionError}</span>
+
+                    <button
+                      onClick={() => setPostActionError("")}
+                      className="ml-auto"
+                      aria-label="Dismiss error"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                )}
 
                 {/* Create Post Form */}
 
@@ -1372,7 +1667,7 @@ const handleMemberRoleChange = async (
                     </div>
 
                     <CreatePost
-                      key={postToEdit.id}
+                      key={postToEdit._id}
                       communityId={community._id}
                       initialPost={postToEdit}
                       onSubmit={handleUpdatePost}
@@ -1393,29 +1688,97 @@ const handleMemberRoleChange = async (
                   </span>
                 </div>
 
-                {/* Post Feed */}
+                {/* Loading State */}
 
-                {communityPosts.length > 0 ? (
+                {isLoadingPosts ? (
+                  <div className="rounded-2xl border border-border bg-surface px-6 py-12 text-center">
+                    <p className="text-sm font-medium text-muted">
+                      Loading discussions...
+                    </p>
+                  </div>
+                ) : !joined ? (
+                  <div className="rounded-3xl border border-dashed border-border bg-surface px-6 py-12 text-center">
+                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                      <Users size={28} />
+                    </div>
+
+                    <h3 className="mt-5 text-xl font-bold">
+                      Join to View Discussions
+                    </h3>
+
+                    <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">
+                      Join this community to view its discussions and
+                      participate in conversations.
+                    </p>
+
+                    <button
+                      onClick={handleCommunityMembership}
+                      className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary-hover"
+                    >
+                      <Plus size={17} />
+                      Join Community
+                    </button>
+                  </div>
+                ) : communityPosts.length > 0 ? (
                   <div className="space-y-6">
                     {communityPosts.map((post) => {
-                      const isPostAuthor =
-                        post.authorId === user?.id ||
-                        post.author === user?.name;
+                      const isPostAuthor = post.author._id === user?.id;
+
+                      const canDeletePost =
+                        isOwner || isModerator || isPostAuthor;
 
                       return (
                         <PostCard
-                          key={post.id}
+                          key={post._id}
                           post={post}
                           onDelete={
-                            isOwner || isPostAuthor
-                              ? handleDeletePost
-                              : undefined
+                            canDeletePost ? handleDeletePost : undefined
                           }
                           onEdit={isPostAuthor ? handleEditPost : undefined}
-                          comments={communityComments.filter(
-                            (comment) => comment.postId === post.id,
-                          )}
-                          onAddComment={handleAddComment}
+                          comments={communityComments[post._id] ?? []}
+                          onAddComment={(postId, content, parentComment) =>
+                            handleAddComment(postId, content, parentComment)
+                          }
+                          onEditComment={(commentId, content) => {
+                            const postId = Object.keys(communityComments).find(
+                              (id) =>
+                                communityComments[id].some(
+                                  (comment) => comment._id === commentId,
+                                ),
+                            );
+
+                            if (postId) {
+                              handleEditComment(commentId, content, postId);
+                            }
+                          }}
+                          onDeleteComment={(commentId) => {
+                            const postId = Object.keys(communityComments).find(
+                              (id) =>
+                                communityComments[id].some(
+                                  (comment) => comment._id === commentId,
+                                ),
+                            );
+
+                            if (postId) {
+                              handleDeleteComment(commentId, postId);
+                            }
+                          }}
+                          onToggleCommentLike={(commentId, isLiked) => {
+                            const postId = Object.keys(communityComments).find(
+                              (id) =>
+                                communityComments[id].some(
+                                  (comment) => comment._id === commentId,
+                                ),
+                            );
+
+                            if (postId) {
+                              handleToggleCommentLike(
+                                commentId,
+                                postId,
+                                isLiked,
+                              );
+                            }
+                          }}
                         />
                       );
                     })}
@@ -1506,6 +1869,7 @@ const handleMemberRoleChange = async (
               <div className="mt-5 space-y-4 border-t border-border pt-5">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted">Members</span>
+
                   <span className="font-semibold text-text">
                     {community.memberCount ?? community.members.length}
                   </span>
@@ -1513,6 +1877,7 @@ const handleMemberRoleChange = async (
 
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted">Discussions</span>
+
                   <span className="font-semibold text-text">
                     {canViewDiscussions ? communityPosts.length : "Private"}
                   </span>
@@ -1520,6 +1885,7 @@ const handleMemberRoleChange = async (
 
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted">Category</span>
+
                   <span className="font-semibold text-text">
                     {community.category}
                   </span>
@@ -1527,6 +1893,7 @@ const handleMemberRoleChange = async (
 
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted">Privacy</span>
+
                   <span className="font-semibold text-text">
                     {isPrivate ? "Private" : "Public"}
                   </span>
@@ -1535,6 +1902,7 @@ const handleMemberRoleChange = async (
                 {community.createdAt && (
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted">Created</span>
+
                     <span className="font-semibold text-text">
                       {formatCreatedDate(community.createdAt)}
                     </span>
@@ -1544,6 +1912,7 @@ const handleMemberRoleChange = async (
                 {community.owner?.name && (
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted">Created by</span>
+
                     <span className="font-semibold text-text">
                       {community.owner.name}
                     </span>
@@ -1581,106 +1950,122 @@ const handleMemberRoleChange = async (
               </div>
             )}
 
-            {/* Moderators */}
+            {/* Community Members */}
 
-           {/* Community Members */}
+            {canViewDiscussions ? (
+              <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+                <div className="mb-5 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <Users size={20} />
+                  </div>
 
-{/* Community Members */}
-<div className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
-  {/* Header */}
-  <div className="mb-5 flex items-center gap-3">
-    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-      <Users size={20} />
-    </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-text">Members</h3>
 
-    <div>
-      <h3 className="text-lg font-bold text-text">Members</h3>
-      <p className="text-sm text-muted">
-        {community.members.length} community members
-      </p>
-    </div>
-  </div>
+                    <p className="text-sm text-muted">
+                      {community.members.length} community members
+                    </p>
+                  </div>
+                </div>
 
-  {/* Member List */}
-  <div className="space-y-3">
-    {community.members.map((member) => {
-      const memberUser = member.user;
-      const memberId = memberUser._id;
+                <div className="space-y-3">
+                  {community.members.map((member) => {
+                    const memberUser = member.user;
+                    const memberId = memberUser._id;
 
-      const isCurrentUser = memberId === user?.id;
-      const isMemberOwner = member.role === 'owner';
-      const isModerator = member.role === 'moderator';
-      const isUpdating = updatingMemberId === memberId;
+                    const isCurrentUser = memberId === user?.id;
+                    const isMemberOwner = member.role === "owner";
+                    const isMemberModerator = member.role === "moderator";
+                    const isUpdating = updatingMemberId === memberId;
 
-      return (
-        <div
-          key={memberId}
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-app-bg/40 p-3 transition-colors hover:bg-app-bg/70 sm:p-4"
-        >
-          {/* Avatar */}
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/10 bg-primary/10 text-sm font-bold text-primary">
-            {memberUser.avatar ? (
-              <img
-                src={memberUser.avatar}
-                alt={memberUser.name}
-                className="h-full w-full object-cover"
-              />
+                    return (
+                      <div
+                        key={memberId}
+                        className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-app-bg/40 p-3 transition-colors hover:bg-app-bg/70 sm:p-4"
+                      >
+                        {/* Avatar */}
+
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/10 bg-primary/10 text-sm font-bold text-primary">
+                          {memberUser.avatar ? (
+                            <img
+                              src={memberUser.avatar}
+                              alt={memberUser.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            memberUser.name.charAt(0).toUpperCase()
+                          )}
+                        </div>
+
+                        {/* Member Details */}
+
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-sm font-semibold text-text">
+                            {memberUser.name}
+
+                            {isCurrentUser && (
+                              <span className="ml-1 font-normal text-muted">
+                                (You)
+                              </span>
+                            )}
+                          </p>
+
+                          <span
+                            className={`mt-1 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                              isMemberOwner
+                                ? "bg-amber-500/10 text-amber-600"
+                                : isMemberModerator
+                                  ? "bg-primary/10 text-primary"
+                                  : "bg-gray-500/10 text-muted"
+                            }`}
+                          >
+                            {isMemberOwner
+                              ? "Owner"
+                              : isMemberModerator
+                                ? "Moderator"
+                                : "Member"}
+                          </span>
+                        </div>
+
+                        {/* Role Management */}
+
+                        {isOwner && !isMemberOwner && (
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() =>
+                              handleMemberRoleChange(
+                                memberId,
+                                isMemberModerator ? "demote" : "promote",
+                              )
+                            }
+                            className="ml-auto shrink-0 whitespace-nowrap rounded-lg border border-primary/20 bg-surface px-3 py-2 text-xs font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {isUpdating
+                              ? "Updating..."
+                              : isMemberModerator
+                                ? "Demote"
+                                : "Make Moderator"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
-              memberUser.name.charAt(0).toUpperCase()
+              <div className="rounded-2xl border border-border bg-surface p-6 text-center shadow-sm">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Lock size={22} />
+                </div>
+
+                <h3 className="mt-4 font-bold">Members Only</h3>
+
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  The member list is visible only to approved community members.
+                </p>
+              </div>
             )}
-          </div>
-
-          {/* Member Details */}
-          <div className="min-w-0 flex-1">
-            <p className="break-words text-sm font-semibold text-text">
-              {memberUser.name}
-              {isCurrentUser && (
-                <span className="ml-1 font-normal text-muted">(You)</span>
-              )}
-            </p>
-
-            <span
-              className={`mt-1 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                isMemberOwner
-                  ? 'bg-amber-500/10 text-amber-600'
-                  : isModerator
-                    ? 'bg-primary/10 text-primary'
-                    : 'bg-gray-500/10 text-muted'
-              }`}
-            >
-              {isMemberOwner
-                ? 'Owner'
-                : isModerator
-                  ? 'Moderator'
-                  : 'Member'}
-            </span>
-          </div>
-
-          {/* Role Management */}
-          {isOwner && !isMemberOwner && (
-            <button
-              type="button"
-              disabled={isUpdating}
-              onClick={() =>
-                handleMemberRoleChange(
-                  memberId,
-                  isModerator ? 'demote' : 'promote',
-                )
-              }
-              className="ml-auto shrink-0 whitespace-nowrap rounded-lg border border-primary/20 bg-surface px-3 py-2 text-xs font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isUpdating
-                ? 'Updating...'
-                : isModerator
-                  ? 'Demote'
-                  : 'Make Moderator'}
-            </button>
-          )}
-        </div>
-      );
-    })}
-  </div>
-</div>
           </aside>
         </div>
       </main>

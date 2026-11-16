@@ -132,11 +132,6 @@ export const getCommunities = async (req, res, next) => {
 
     if (mine === "true") {
       filter["members.user"] = req.user._id;
-    } else {
-      filter.$or = [
-        { privacy: "public" },
-        { "members.user": req.user._id },
-      ];
     }
 
     if (category) {
@@ -150,14 +145,66 @@ export const getCommunities = async (req, res, next) => {
       };
     }
 
-    const communities = await populateCommunity(
-      Community.find(filter).sort({ createdAt: -1 })
+    const communities = await Community.find(filter)
+      .populate("owner", "name username avatar")
+      .sort({ createdAt: -1 });
+
+    const formattedCommunities = await Promise.all(
+      communities.map(async (community) => {
+        const userId = req.user._id.toString();
+
+        const memberCount = community.members.length;
+
+        const currentMember = community.members.find(
+          (member) => member.user.toString() === userId,
+        );
+
+        const isJoined = Boolean(currentMember);
+
+        const isOwner =
+          community.owner._id.toString() === userId;
+
+        const hasRequestedToJoin = community.joinRequests.some(
+          (request) => request.user.toString() === userId,
+        );
+
+        // Populate members only when the community is public
+        // or the current user is already a member.
+        if (community.privacy === "public" || isJoined) {
+          await community.populate({
+            path: "members.user",
+            select: "name username avatar",
+          });
+        }
+
+        const communityData = community.toObject();
+
+        // Always provide the actual member count.
+        communityData.memberCount = memberCount;
+
+        // Useful frontend status fields.
+        communityData.isJoined = isJoined;
+        communityData.isOwner = isOwner;
+        communityData.currentUserRole = currentMember?.role ?? null;
+        communityData.hasRequestedToJoin = hasRequestedToJoin;
+
+        // Never expose join requests in the community listing.
+        communityData.joinRequests = [];
+
+        // Hide private community information from non-members.
+        if (community.privacy === "private" && !isJoined) {
+          communityData.members = [];
+          communityData.pinnedPosts = [];
+        }
+
+        return communityData;
+      }),
     );
 
     return res.status(200).json({
       success: true,
-      count: communities.length,
-      communities,
+      count: formattedCommunities.length,
+      communities: formattedCommunities,
     });
   } catch (error) {
     next(error);
@@ -179,8 +226,9 @@ export const getCommunityById = async (req, res, next) => {
       });
     }
 
-    const community = await populateCommunity(
-      Community.findById(id)
+    const community = await Community.findById(id).populate(
+      "owner",
+      "name username avatar",
     );
 
     if (!community) {
@@ -190,21 +238,52 @@ export const getCommunityById = async (req, res, next) => {
       });
     }
 
-    const isMember = community.members.some(
-      (member) =>
-        member.user?._id?.toString() === req.user._id.toString()
+    const userId = req.user._id.toString();
+
+    const currentMember = community.members.find(
+      (member) => member.user.toString() === userId,
     );
 
-    if (community.privacy === "private" && !isMember) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have access to this private community.",
+    const isOwner =
+      community.owner?._id?.toString() === userId;
+
+    const isJoined = Boolean(currentMember || isOwner);
+
+    const hasRequestedToJoin = community.joinRequests.some(
+      (request) => request.user.toString() === userId,
+    );
+
+    // Populate member information only when access is permitted.
+    if (community.privacy === "public" || isJoined) {
+      await community.populate({
+        path: "members.user",
+        select: "name username avatar",
       });
+    }
+
+    const communityData = community.toObject();
+
+    // Include virtual information and current-user status.
+    communityData.memberCount = community.members.length;
+    communityData.isJoined = isJoined;
+    communityData.isOwner = isOwner;
+    communityData.currentUserRole =
+      currentMember?.role ?? (isOwner ? "owner" : null);
+
+    communityData.hasRequestedToJoin = hasRequestedToJoin;
+
+    // Join requests are retrieved through the dedicated owner endpoint.
+    communityData.joinRequests = [];
+
+    // Hide private information from non-members.
+    if (community.privacy === "private" && !isJoined) {
+      communityData.members = [];
+      communityData.pinnedPosts = [];
     }
 
     return res.status(200).json({
       success: true,
-      community,
+      community: communityData,
     });
   } catch (error) {
     next(error);

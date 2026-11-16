@@ -1,205 +1,473 @@
-import { useState } from 'react'
+import { useMemo, useState, type FormEvent } from "react";
 import {
   Send,
   MessageCircle,
-  Sparkles,
   CornerDownRight,
-} from 'lucide-react'
+  Heart,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 
-import type { Comment } from '../../types/comment'
+import type { ApiComment } from "../../types/comment";
+import { useAuth } from "../../context/AuthContext";
 
 interface CommentSectionProps {
-  postId: number
-  comments: Comment[]
-  onAddComment: (content: string) => void
+  comments: ApiComment[];
+  onAddComment: (content: string, parentComment?: string) => void;
+  onEditComment: (commentId: string, content: string) => void;
+  onDeleteComment: (commentId: string) => void;
+  onToggleCommentLike: (commentId: string, isLiked: boolean) => void;
 }
 
-function CommentSection({
-  postId,
-  comments,
-  onAddComment,
-}: CommentSectionProps) {
-  const [newComment, setNewComment] = useState('')
+interface CommentNode {
+  comment: ApiComment;
+  replies: CommentNode[];
+}
 
-  const MAX_LENGTH = 500
+function getInitials(name?: string) {
+  if (!name) return "U";
 
-  const handleSubmit = (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
-    event.preventDefault()
+  return name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
 
-    const trimmedComment = newComment.trim()
+function getParentId(parent: ApiComment["parentComment"]): string | null {
+  if (!parent) return null;
 
-    if (!trimmedComment) return
-
-    onAddComment(trimmedComment)
-    setNewComment('')
+  if (typeof parent === "string") {
+    return parent;
   }
 
-  return (
-   <div
-  className="mt-6 border-t border-border pt-6"
-  data-post-id={postId}
->
-
-     {/* Comment Header */}
-<div className="mb-5 flex items-center justify-between gap-3">
-  <div className="flex items-center gap-3">
-    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-      <MessageCircle size={19} />
-    </div>
-
-    <div>
-      <h3 className="text-base font-bold tracking-tight text-text">
-        Conversation
-      </h3>
-
-      <p className="mt-0.5 text-xs text-muted">
-        Share your thoughts with the community
-      </p>
-    </div>
-  </div>
-
-  <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">
-    {comments.length}
-  </span>
-</div>
-
-      {/* Add Comment Form */}
-      <form
-        onSubmit={handleSubmit}
-       className="rounded-2xl border border-border bg-app-bg/40 p-4 shadow-sm transition-all duration-200 focus-within:border-primary/40 focus-within:bg-surface focus-within:shadow-md focus-within:shadow-primary/5 sm:p-5"
-      >
-
-        <div className="flex gap-3">
-
-          {/* User Avatar */}
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/30 to-primary/10 text-xs font-bold text-primary ring-1 ring-primary/10">
-            AM
-          </div>
-
-          {/* Input Area */}
-          <div className="min-w-0 flex-1">
-
-            <textarea
-              value={newComment}
-              onChange={(event) =>
-                setNewComment(event.target.value.slice(0, MAX_LENGTH))
-              }
-              placeholder="Share your thoughts with the community..."
-              maxLength={MAX_LENGTH}
-              rows={3}
-              className="w-full resize-none bg-transparent text-sm leading-6 text-text outline-none placeholder:text-muted/70"
-            />
-
-            {/* Input Footer */}
-            <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
-
-              <span className="text-xs text-muted">
-                {newComment.length}/{MAX_LENGTH}
-              </span>
-
-              <button
-                type="submit"
-                disabled={!newComment.trim()}
-                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:opacity-90 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
-              >
-                <Send size={14} />
-                Post Comment
-              </button>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </form>
-
-      {/* Comments List */}
-      <div className="mt-7 space-y-5">
-
-        {comments.length === 0 ? (
-
-          /* Empty Comments State */
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-app-bg/30 px-5 py-10 text-center">
-
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-              <Sparkles size={25} />
-            </div>
-
-            <h4 className="font-semibold text-text">
-              Start the conversation!
-            </h4>
-
-            <p className="mt-2 max-w-xs text-sm leading-6 text-muted">
-              There are no comments yet. Share your thoughts and be the first to join this discussion.
-            </p>
-
-          </div>
-
-        ) : (
-
-          comments.map((comment, index) => (
-
-            <div
-              key={comment.id}
-              className="group flex gap-3"
-            >
-
-              {/* Comment Avatar */}
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 text-xs font-bold text-primary ring-1 ring-primary/10">
-                {comment.avatar}
-              </div>
-
-              {/* Comment Content */}
-              <div className="min-w-0 flex-1">
-
-                <div className="rounded-2xl border border-border/80 bg-app-bg/50 px-4 py-4 transition-all duration-200 hover:border-primary/30 hover:bg-surface hover:shadow-sm">
-
-                  {/* Author and Timestamp */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-
-                    <span className="text-sm font-bold text-text">
-                      {comment.author}
-                    </span>
-
-                    <span className="text-[11px] font-medium text-muted">
-                      {comment.time}
-                    </span>
-
-                  </div>
-
-                  {/* Comment Text */}
-                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-text/80">
-                    {comment.content}
-                  </p>
-
-                </div>
-
-                {/* Comment Footer */}
-                <div className="mt-2 ml-2 flex items-center gap-2 text-[11px] text-muted">
-
-                  <CornerDownRight size={13} />
-
-                  <span>
-                    Comment #{index + 1}
-                  </span>
-
-                </div>
-
-              </div>
-
-            </div>
-
-          ))
-
-        )}
-
-      </div>
-
-    </div>
-  )
+  return (parent as { _id: string })._id;
 }
 
-export default CommentSection
+function getLikeUserId(like: unknown): string {
+  if (typeof like === "string") return like;
+
+  if (like && typeof like === "object" && "_id" in like) {
+    return String((like as { _id: string })._id);
+  }
+
+  return "";
+}
+
+function formatCommentDate(date: string) {
+  const commentDate = new Date(date);
+  const now = new Date();
+  const difference = now.getTime() - commentDate.getTime();
+
+  const minutes = Math.floor(difference / 60000);
+  const hours = Math.floor(difference / 3600000);
+  const days = Math.floor(difference / 86400000);
+
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  if (hours < 24) return `${hours}h ago`;
+  if (days < 7) return `${days}d ago`;
+
+  return commentDate.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year:
+      commentDate.getFullYear() !== now.getFullYear()
+        ? "numeric"
+        : undefined,
+  });
+}
+
+function getCommentTree(comments: ApiComment[]): CommentNode[] {
+  const nodes = new Map<string, CommentNode>();
+
+  comments.forEach((comment) => {
+    nodes.set(comment._id, {
+      comment,
+      replies: [],
+    });
+  });
+
+  const roots: CommentNode[] = [];
+
+  comments.forEach((comment) => {
+    const node = nodes.get(comment._id)!;
+    const parentId = getParentId(comment.parentComment);
+    const parent = parentId ? nodes.get(parentId) : undefined;
+
+    if (parent && parent.comment._id !== comment._id) {
+      parent.replies.push(node);
+    } else {
+      roots.push(node);
+    }
+  });
+
+  return roots;
+}
+
+function CommentAvatar({
+  avatar,
+  name,
+}: {
+  avatar?: string;
+  name?: string;
+}) {
+  return (
+    <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-primary/10 flex items-center justify-center text-xs font-semibold text-primary">
+      {avatar ? (
+        <img
+          src={avatar}
+          alt={name || "User"}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        getInitials(name)
+      )}
+    </div>
+  );
+}
+
+function CommentItem({
+  node,
+  currentUserId,
+  onAddComment,
+  onEditComment,
+  onDeleteComment,
+  onToggleCommentLike,
+}: {
+  node: CommentNode;
+  currentUserId?: string;
+  onAddComment: (content: string, parentComment?: string) => void;
+  onEditComment: (commentId: string, content: string) => void;
+  onDeleteComment: (commentId: string) => void;
+  onToggleCommentLike: (commentId: string, isLiked: boolean) => void;
+}) {
+  const { comment, replies } = node;
+
+  const [replying, setReplying] = useState(false);
+  const [replyContent, setReplyContent] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [editContent, setEditContent] = useState(comment.content);
+
+  const authorId = comment.author._id;
+  const isAuthor = Boolean(currentUserId && authorId === currentUserId);
+
+  const isLiked = Boolean(
+    currentUserId &&
+      comment.likes?.some(
+        (like) => getLikeUserId(like) === currentUserId,
+      ),
+  );
+
+  const likeCount = comment.likes?.length ?? 0;
+
+  const handleReply = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const content = replyContent.trim();
+    if (!content) return;
+
+    onAddComment(content, comment._id);
+    setReplyContent("");
+    setReplying(false);
+  };
+
+  const handleEdit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const content = editContent.trim();
+    if (!content) return;
+
+    onEditComment(comment._id, content);
+    setEditing(false);
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-3">
+        <CommentAvatar
+          avatar={comment.author.avatar}
+          name={comment.author.name}
+        />
+
+        <div className="min-w-0 flex-1">
+          <div className="rounded-2xl bg-surface-hover/60 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-sm font-semibold text-text">
+                {comment.author.name}
+              </span>
+
+              {comment.author.username && (
+                <span className="text-xs text-text-muted">
+                  @{comment.author.username}
+                </span>
+              )}
+
+              <span className="text-xs text-text-muted">
+                · {formatCommentDate(comment.createdAt)}
+              </span>
+
+              {comment.isEdited && (
+                <span className="text-xs text-text-muted">(edited)</span>
+              )}
+            </div>
+
+            {editing ? (
+              <form onSubmit={handleEdit} className="mt-3 space-y-2">
+                <textarea
+                  value={editContent}
+                  onChange={(event) => setEditContent(event.target.value)}
+                  maxLength={2000}
+                  rows={3}
+                  autoFocus
+                  className="w-full resize-none rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
+                />
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(false);
+                      setEditContent(comment.content);
+                    }}
+                    className="rounded-lg px-3 py-1.5 text-xs text-text-muted hover:bg-surface-hover"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={!editContent.trim()}
+                    className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-text">
+                {comment.content}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-4 px-2">
+            <button
+              type="button"
+              onClick={() => onToggleCommentLike(comment._id, isLiked)}
+              className={`flex items-center gap-1.5 text-xs transition-colors ${
+                isLiked
+                  ? "font-semibold text-rose-500"
+                  : "text-text-muted hover:text-rose-500"
+              }`}
+            >
+              <Heart
+                size={14}
+                className={isLiked ? "fill-current" : ""}
+              />
+              {likeCount > 0 ? likeCount : "Like"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setReplying((previous) => !previous)}
+              className="flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-primary"
+            >
+              <MessageCircle size={14} />
+              Reply
+            </button>
+
+            {isAuthor && !editing && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(true);
+                    setEditContent(comment.content);
+                    setReplying(false);
+                  }}
+                  className="flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-primary"
+                >
+                  <Pencil size={13} />
+                  Edit
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onDeleteComment(comment._id)}
+                  className="flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-red-500"
+                >
+                  <Trash2 size={13} />
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+
+          {replying && (
+            <form onSubmit={handleReply} className="mt-3 flex gap-2">
+              <textarea
+                value={replyContent}
+                onChange={(event) => setReplyContent(event.target.value)}
+                placeholder={`Reply to ${comment.author.name}...`}
+                maxLength={2000}
+                rows={2}
+                autoFocus
+                className="min-w-0 flex-1 resize-none rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
+              />
+
+              <div className="flex flex-col gap-2">
+                <button
+                  type="submit"
+                  disabled={!replyContent.trim()}
+                  className="rounded-xl bg-primary p-2.5 text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                  aria-label="Send reply"
+                >
+                  <Send size={15} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplying(false);
+                    setReplyContent("");
+                  }}
+                  className="rounded-xl p-2.5 text-text-muted hover:bg-surface-hover"
+                  aria-label="Cancel reply"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+
+      {replies.length > 0 && (
+        <div className="ml-5 space-y-4 border-l border-border pl-4">
+          {replies.map((reply) => (
+            <CommentItem
+              key={reply.comment._id}
+              node={reply}
+              currentUserId={currentUserId}
+              onAddComment={onAddComment}
+              onEditComment={onEditComment}
+              onDeleteComment={onDeleteComment}
+              onToggleCommentLike={onToggleCommentLike}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function CommentSection({
+
+  comments,
+  onAddComment,
+  onEditComment,
+  onDeleteComment,
+  onToggleCommentLike,
+}: CommentSectionProps) {
+  const { user } = useAuth();
+  const [newComment, setNewComment] = useState("");
+
+  const currentUserId = user?.id;
+
+  const commentTree = useMemo(
+    () => getCommentTree(comments),
+    [comments],
+  );
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const content = newComment.trim();
+    if (!content) return;
+
+    onAddComment(content);
+    setNewComment("");
+  };
+
+  return (
+    <div className="mt-5 border-t border-border pt-5">
+      <div className="mb-4 flex items-center gap-2">
+        <MessageCircle size={18} className="text-primary" />
+
+        <h3 className="text-sm font-semibold text-text">
+          Conversation
+        </h3>
+
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+          {comments.length}
+        </span>
+      </div>
+
+      <form onSubmit={handleSubmit} className="mb-6 flex gap-3">
+        <CommentAvatar
+          avatar={user?.avatar}
+          name={user?.name}
+        />
+
+        <div className="min-w-0 flex-1">
+          <textarea
+            value={newComment}
+            onChange={(event) => setNewComment(event.target.value)}
+            placeholder="Share your thoughts..."
+            maxLength={2000}
+            rows={2}
+            className="w-full resize-none rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text outline-none transition-colors placeholder:text-text-muted focus:border-primary"
+          />
+
+          <div className="mt-2 flex items-center justify-between">
+            <span className="text-xs text-text-muted">
+              {newComment.length}/2000
+            </span>
+
+            <button
+              type="submit"
+              disabled={!newComment.trim()}
+              className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Send size={14} />
+              Comment
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {commentTree.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-8 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+            <MessageCircle size={22} className="text-primary" />
+          </div>
+
+          <p className="text-sm font-medium text-text">
+            No comments yet
+          </p>
+
+          <p className="mt-1 text-xs text-text-muted">
+            Be the first to join the conversation.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {commentTree.map((node) => (
+            <CommentItem
+              key={node.comment._id}
+              node={node}
+              currentUserId={currentUserId}
+              onAddComment={onAddComment}
+              onEditComment={onEditComment}
+              onDeleteComment={onDeleteComment}
+              onToggleCommentLike={onToggleCommentLike}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

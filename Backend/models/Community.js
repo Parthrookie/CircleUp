@@ -109,7 +109,7 @@ const communitySchema = new Schema(
     owner: {
       type: Schema.Types.ObjectId,
       ref: "User",
-      require:true,
+      required:true,
     },
 
     // Privacy

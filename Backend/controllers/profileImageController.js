@@ -49,13 +49,18 @@ export const uploadProfileImage = async (req, res, next) => {
 
     uploadedImage = await uploadToCloudinary(
       req.file.buffer,
-      fields.folder
+      fields.folder,
     );
 
     const oldPublicId = user[fields.publicId];
 
     user[fields.url] = uploadedImage.url;
     user[fields.publicId] = uploadedImage.publicId;
+
+    // Reset cover position when a new cover is uploaded
+    if (type === "cover") {
+      user.coverPosition = { x: 50, y: 50 };
+    }
 
     await user.save();
 
@@ -129,6 +134,11 @@ export const deleteProfileImage = async (req, res, next) => {
     user[fields.url] = "";
     user[fields.publicId] = "";
 
+    // Reset cover position when cover is removed
+    if (type === "cover") {
+      user.coverPosition = { x: 50, y: 50 };
+    }
+
     await user.save();
 
     if (oldPublicId) {
@@ -142,6 +152,57 @@ export const deleteProfileImage = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: "Image removed successfully.",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Save cover image crop position
+export const updateCoverPosition = async (req, res, next) => {
+  try {
+    const { x, y } = req.body;
+
+    if (
+      typeof x !== "number" ||
+      typeof y !== "number" ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      x < 0 ||
+      x > 100 ||
+      y < 0 ||
+      y > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid cover position. Values must be between 0 and 100.",
+      });
+    }
+
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    if (!user.coverImage) {
+      return res.status(400).json({
+        success: false,
+        message: "Upload a cover image before adjusting its position.",
+      });
+    }
+
+    user.coverPosition = { x, y };
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Cover position saved successfully.",
+      coverPosition: user.coverPosition,
     });
   } catch (error) {
     next(error);

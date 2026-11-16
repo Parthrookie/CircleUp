@@ -10,6 +10,7 @@ const formatProfile = (user) => ({
   location: user.location,
   avatarImage: user.avatar,
   coverImage: user.coverImage,
+  coverPosition: user.coverPosition || { x: 50, y: 50 },
   interests: user.interests,
   createdAt: user.createdAt,
 });

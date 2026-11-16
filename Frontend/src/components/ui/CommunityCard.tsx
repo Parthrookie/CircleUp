@@ -1,15 +1,23 @@
-import { Users, ArrowUpRight, Sparkles } from 'lucide-react'
-import type { Community } from '../../data/communities'
-import { Link } from 'react-router-dom'
+import { Users, ArrowUpRight, Sparkles } from "lucide-react";
+import { Link } from "react-router-dom";
+
+import type { Community } from "../../types/community";
 
 interface CommunityCardProps {
-  community: Community
+  community: Community;
 }
 
 function CommunityCard({ community }: CommunityCardProps) {
+  const memberCount = community.memberCount ?? community.members.length;
+
+  const formattedMemberCount = new Intl.NumberFormat("en", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(memberCount);
+
   return (
     <Link
-      to={`/community/${community.id}`}
+      to={`/community/${community._id}`}
       className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-surface transition-all duration-300 hover:-translate-y-2 hover:border-primary/40 hover:shadow-2xl hover:shadow-primary/10"
     >
 
@@ -22,7 +30,7 @@ function CommunityCard({ community }: CommunityCardProps) {
         style={{
           background:
             community.banner ??
-            'linear-gradient(135deg, #635bdb, #312e81)',
+            "linear-gradient(135deg, #635bdb, #312e81)",
         }}
       >
 
@@ -34,7 +42,6 @@ function CommunityCard({ community }: CommunityCardProps) {
 
         <div className="pointer-events-none absolute bottom-0 left-0 h-20 w-full bg-gradient-to-t from-black/10 to-transparent" />
 
-
         {/* Top Category Label */}
 
         <div className="absolute left-5 top-5">
@@ -44,7 +51,6 @@ function CommunityCard({ community }: CommunityCardProps) {
           </span>
         </div>
 
-
         {/* Arrow */}
 
         <div className="absolute right-5 top-5 flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition-all duration-300 group-hover:rotate-45 group-hover:bg-white group-hover:text-primary">
@@ -53,13 +59,11 @@ function CommunityCard({ community }: CommunityCardProps) {
 
       </div>
 
-
       {/* ==========================================
           COMMUNITY CONTENT
       ========================================== */}
 
       <div className="relative flex flex-1 flex-col px-5 pb-5 sm:px-6 sm:pb-6">
-
 
         {/* Community Icon */}
 
@@ -67,20 +71,17 @@ function CommunityCard({ community }: CommunityCardProps) {
           {community.icon}
         </div>
 
-
         {/* Community Name */}
 
         <h3 className="text-xl font-bold tracking-tight text-text transition-colors duration-300 group-hover:text-primary sm:text-2xl">
           {community.name}
         </h3>
 
-
         {/* Description */}
 
         <p className="mt-3 line-clamp-3 min-h-[4.5rem] text-sm leading-6 text-muted">
           {community.description}
         </p>
-
 
         {/* Bottom Information */}
 
@@ -99,7 +100,7 @@ function CommunityCard({ community }: CommunityCardProps) {
               <div>
 
                 <p className="text-sm font-bold text-text">
-                  {community.members}
+                  {formattedMemberCount}
                 </p>
 
                 <p className="text-[11px] font-medium text-muted">
@@ -109,7 +110,6 @@ function CommunityCard({ community }: CommunityCardProps) {
               </div>
 
             </div>
-
 
             {/* View Community */}
 
@@ -125,7 +125,7 @@ function CommunityCard({ community }: CommunityCardProps) {
       </div>
 
     </Link>
-  )
+  );
 }
 
-export default CommunityCard
+export default CommunityCard;

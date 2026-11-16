@@ -73,6 +73,21 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    coverPosition: {
+  x: {
+    type: Number,
+    default: 50,
+    min: 0,
+    max: 100,
+  },
+  y: {
+    type: Number,
+    default: 50,
+    min: 0,
+    max: 100,
+  },
+},
+
     bio: {
       type: String,
       default: "",

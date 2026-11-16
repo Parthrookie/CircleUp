@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 
 import {
   Orbit,
@@ -38,10 +38,9 @@ function Navigation() {
   const { user, isAuthenticated, logout } = useAuth()
 
   const navigate = useNavigate()
-  const location = useLocation()
 
-  // Fetch the latest profile directly from the backend.
-  const fetchProfile = async () => {
+  // Fetch profile only when needed, not on every route change.
+  const fetchProfile = useCallback(async () => {
     if (!isAuthenticated) {
       setProfile(defaultProfile)
       return
@@ -70,20 +69,23 @@ function Navigation() {
     } catch (error) {
       console.error('Failed to fetch navbar profile:', error)
     }
-  }
+  }, [isAuthenticated])
 
-  // Fetch profile after login and whenever the route changes.
+  // Fetch profile when authentication changes.
   useEffect(() => {
     fetchProfile()
-  }, [isAuthenticated, location.pathname])
+  }, [fetchProfile])
 
-  // Listen for profile/avatar updates while the app is open.
+  // Refresh profile only when the profile/avatar is updated.
   useEffect(() => {
     const handleProfileUpdate = () => {
       fetchProfile()
     }
 
-    window.addEventListener('circleUpProfileUpdated', handleProfileUpdate)
+    window.addEventListener(
+      'circleUpProfileUpdated',
+      handleProfileUpdate,
+    )
 
     return () => {
       window.removeEventListener(
@@ -91,15 +93,14 @@ function Navigation() {
         handleProfileUpdate,
       )
     }
-  }, [isAuthenticated])
+  }, [fetchProfile])
 
   // Close dropdown when authentication changes.
   useEffect(() => {
     setProfileMenuOpen(false)
   }, [isAuthenticated])
 
-  const displayName =
-    profile.name || user?.name || 'User'
+  const displayName = profile.name || user?.name || 'User'
 
   const displayEmail = user?.email || ''
 

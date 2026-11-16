@@ -60,4 +60,7 @@ export interface Community {
   isJoined?: boolean
   isOwner?: boolean
   currentUserRole?: CommunityMemberRole | null
+  
+  
+  hasRequestedToJoin?: boolean;
 }

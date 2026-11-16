@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -12,38 +12,63 @@ import {
   Globe2,
 } from "lucide-react";
 
-import Navigation from "../../components/layout/Navigation";
+
 import CommunityCard from "../../components/ui/CommunityCard";
 
-import { categories } from "../../data/communities";
-import { getAllCommunities } from "../../utils/communityStorage";
+import { getCommunities } from "../../services/communityService";
 
 import type { Community } from "../../types/community";
+
+const categories = [
+  "All",
+  "Anime",
+  "Gaming",
+  "Technology",
+  "Art",
+  "Books",
+  "Photography",
+  "Fitness",
+  "Music",
+];
 
 function Explore() {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
 
-  // Load predefined and user-created communities.
-  const [allCommunities, setAllCommunities] = useState<Community[]>(
-    getAllCommunities,
-  );
-
-  // Refresh when communities are changed in another browser tab.
-  useEffect(() => {
-    const refreshCommunities = () => {
-      setAllCommunities(getAllCommunities());
-    };
-
-    window.addEventListener("storage", refreshCommunities);
-
-    return () => {
-      window.removeEventListener("storage", refreshCommunities);
-    };
-  }, []);
+  // MongoDB communities
+  const [allCommunities, setAllCommunities] = useState<Community[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
 
   // --------------------------------------------------
-  // Dynamic Categories
+  // FETCH COMMUNITIES
+  // --------------------------------------------------
+
+  const loadCommunities = useCallback(async () => {
+    setIsLoading(true);
+    setError("");
+
+    try {
+      const response = await getCommunities();
+
+      setAllCommunities(response.communities);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load communities. Please try again.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCommunities();
+  }, [loadCommunities]);
+
+  // --------------------------------------------------
+  // DYNAMIC CATEGORIES
   // --------------------------------------------------
 
   const allCategories = [
@@ -56,7 +81,7 @@ function Explore() {
   const categoryFilters = ["All", ...allCategories];
 
   // --------------------------------------------------
-  // Filter Communities
+  // FILTER COMMUNITIES
   // --------------------------------------------------
 
   const searchTerm = search.toLowerCase().trim();
@@ -75,7 +100,7 @@ function Explore() {
   });
 
   // --------------------------------------------------
-  // Reset Filters
+  // RESET FILTERS
   // --------------------------------------------------
 
   const clearFilters = () => {
@@ -85,7 +110,7 @@ function Explore() {
 
   return (
     <div className="min-h-screen bg-app-bg text-text">
-      <Navigation />
+     
 
       <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
 
@@ -96,6 +121,7 @@ function Explore() {
         <section className="relative isolate mb-12 overflow-hidden rounded-[2rem] bg-gradient-to-br from-violet-700 via-indigo-700 to-blue-800 px-6 py-12 text-white shadow-xl shadow-indigo-900/10 sm:px-10 sm:py-16 lg:px-14 lg:py-20">
 
           {/* Decorative Background Elements */}
+
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
 
             <div className="absolute -right-20 -top-32 h-80 w-80 animate-[heroFloat_10s_ease-in-out_infinite] rounded-full border-[45px] border-white/[0.06]" />
@@ -118,6 +144,7 @@ function Explore() {
           </div>
 
           {/* Hero Content */}
+
           <div className="relative z-10 mx-auto max-w-4xl text-center">
 
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold tracking-wider text-white/90 shadow-sm backdrop-blur-md sm:text-sm">
@@ -140,7 +167,9 @@ function Explore() {
             </p>
 
             {/* Search Bar */}
+
             <div className="mx-auto mt-10 max-w-2xl">
+
               <div className="group relative flex items-center rounded-2xl border border-white/30 bg-white p-2 shadow-2xl shadow-black/15 transition-all duration-300 focus-within:border-white/60 focus-within:ring-4 focus-within:ring-white/20">
 
                 <Search
@@ -178,6 +207,7 @@ function Explore() {
               <p className="mt-4 text-xs font-medium tracking-wide text-white/65 sm:text-sm">
                 Search by community name, category or interest.
               </p>
+
             </div>
 
           </div>
@@ -223,6 +253,7 @@ function Explore() {
           </div>
 
           {/* Category Pills */}
+
           <div className="flex flex-wrap gap-3">
 
             {categoryFilters.map((category) => {
@@ -255,6 +286,7 @@ function Explore() {
         <section>
 
           {/* Results Header */}
+
           <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-end">
 
             <div className="flex items-center gap-3">
@@ -282,15 +314,16 @@ function Explore() {
             </div>
 
             {/* Results Count + Create Button */}
+
             <div className="flex flex-wrap items-center gap-3">
 
               <div className="flex w-fit items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold shadow-sm">
                 <span className="text-lg font-extrabold text-primary">
-                  {filteredCommunities.length}
+                  {isLoading ? "—" : filteredCommunities.length}
                 </span>
 
                 <span className="text-muted">
-                  of {allCommunities.length} communities
+                  of {isLoading ? "—" : allCommunities.length} communities
                 </span>
               </div>
 
@@ -306,22 +339,39 @@ function Explore() {
           </div>
 
           {/* Community Cards */}
-          {filteredCommunities.length > 0 ? (
 
+          {isLoading ? (
+            <div
+              className="rounded-3xl border border-border bg-surface px-6 py-20 text-center text-sm font-medium text-muted shadow-sm"
+              role="status"
+            >
+              Loading communities...
+            </div>
+          ) : error ? (
+            <div className="rounded-3xl border border-border bg-surface px-6 py-16 text-center shadow-sm">
+              <p className="text-sm font-medium text-muted">{error}</p>
+
+              <button
+                type="button"
+                onClick={() => void loadCommunities()}
+                className="mt-5 inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:-translate-y-0.5"
+              >
+                Try Again
+              </button>
+            </div>
+          ) : filteredCommunities.length > 0 ? (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-
               {filteredCommunities.map((community) => (
                 <CommunityCard
-                  key={community.id}
+                  key={community._id}
                   community={community}
                 />
               ))}
-
             </div>
-
           ) : (
 
             /* Empty Search State */
+
             <div className="relative isolate overflow-hidden rounded-3xl border border-border bg-surface px-6 py-20 text-center shadow-sm sm:py-24">
 
               <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/5 blur-3xl" />

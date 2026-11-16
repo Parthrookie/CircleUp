@@ -176,7 +176,7 @@ export function updateCommunity(
     ...updates,
 
     // Prevent accidental changes to the community ID.
-    id: userCommunities[index].id,
+    _id: userCommunities[index]._id,
 
     // Update modification time.
     updatedAt: new Date().toISOString(),

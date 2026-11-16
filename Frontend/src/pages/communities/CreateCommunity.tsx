@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { createCommunity } from "../../utils/communityStorage";
+import { createCommunity } from "../../services/communityService";
 
 import {
   ArrowLeft,
@@ -21,7 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import Navigation from "../../components/layout/Navigation";
+
 import { categories } from "../../data/communities";
 
 function CreateCommunity() {
@@ -43,8 +43,9 @@ function CreateCommunity() {
 
   const [newRule, setNewRule] = useState("");
 
-  const [createdCommunityId, setCreatedCommunityId] = useState<number | null>(null);
+  const [createdCommunityId, setCreatedCommunityId] = useState<string | null>(null);
 const [submitError, setSubmitError] = useState("");
+const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -134,20 +135,23 @@ const [submitError, setSubmitError] = useState("");
   };
 
   // Handle Form Submission
-const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+// Handle Form Submission
+const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault();
 
   setMessage("");
   setSubmitError("");
 
-  if (createdCommunityId !== null) return;
+  if (createdCommunityId !== null || isSubmitting) return;
 
   if (!validateForm()) {
     return;
   }
 
   try {
-    const newCommunity = createCommunity({
+    setIsSubmitting(true);
+
+    const response = await createCommunity({
       name: name.trim(),
       description: description.trim(),
       category,
@@ -155,14 +159,14 @@ const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
       banner,
       privacy,
       rules,
-      ownerId: "demo-user",
-      ownerName: "Alex Morgan",
     });
 
-    setCreatedCommunityId(newCommunity.id);
+    const newCommunity = response.community;
+
+    setCreatedCommunityId(newCommunity._id);
 
     setMessage(
-      `"${newCommunity.name}" has been created successfully! Your community data is saved.`,
+      `"${newCommunity.name}" has been created successfully! Your community is saved.`,
     );
   } catch (error) {
     setSubmitError(
@@ -170,6 +174,8 @@ const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         ? error.message
         : "Something went wrong while creating your community.",
     );
+  } finally {
+    setIsSubmitting(false);
   }
 };
 
@@ -179,7 +185,7 @@ const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 
   return (
     <div className="min-h-screen bg-app-bg text-text">
-      <Navigation />
+     
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
 
@@ -732,20 +738,25 @@ const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 
                 <button
   type="submit"
-  disabled={createdCommunityId !== null}
+  disabled={createdCommunityId !== null || isSubmitting}
   className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-70"
 >
   {createdCommunityId !== null ? (
-    <>
-      <Check size={17} />
-      Community Created
-    </>
-  ) : (
-    <>
-      Create Community
-      <ArrowRight size={17} />
-    </>
-  )}
+  <>
+    <Check size={17} />
+    Community Created
+  </>
+) : isSubmitting ? (
+  <>
+    Creating...
+  </>
+) : (
+  <>
+    Create Community
+    <ArrowRight size={17} />
+  </>
+)}
+
 </button>
               </div>
 

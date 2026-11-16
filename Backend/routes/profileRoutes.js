@@ -7,6 +7,7 @@ import {
 
 import {
   uploadProfileImage,
+  updateCoverPosition,
   deleteProfileImage,
 } from "../controllers/profileImageController.js";
 
@@ -31,5 +32,8 @@ router.post(
 
 // Remove avatar or cover image
 router.delete("/images/:type", deleteProfileImage);
+
+// Save cover image crop position
+router.patch("/cover-position", updateCoverPosition);
 
 export default router;

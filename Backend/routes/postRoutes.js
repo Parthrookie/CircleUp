@@ -3,9 +3,16 @@ import express from "express";
 import {
   createPost,
   getCommunityPosts,
+  getFeedPosts,
+  getUserPosts,
   getPostById,
   updatePost,
   deletePost,
+  likePost,
+  unlikePost,
+  getSavedPosts,
+savePost,
+removeSavedPost,
 } from "../controllers/postController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
@@ -19,10 +26,7 @@ import {
   uploadPostMediaToCloudinary,
 } from "../middleware/postCloudinaryMiddleware.js";
 
-import {
-  likePost,
-  unlikePost,
-} from "../controllers/postController.js";
+
 
 import {
   voteOnPoll,
@@ -44,6 +48,14 @@ router.post(
 
 // Get community posts
 router.get("/community/:communityId", getCommunityPosts);
+
+router.get("/feed", getFeedPosts);
+router.get("/user", getUserPosts);
+
+// Bookmarks
+router.get("/saved", getSavedPosts);
+router.post("/:id/save", savePost);
+router.delete("/:id/save", removeSavedPost);
 
 // Get an individual post
 router.get("/:id", getPostById);
