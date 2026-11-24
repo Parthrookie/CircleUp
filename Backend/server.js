@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+
 import authRoutes from "./routes/authRoutes.js";
 import profileRoutes from "./routes/profileRoutes.js";
 import communityRoutes from "./routes/communityRoutes.js";
@@ -19,6 +22,40 @@ import {
 const app = express();
 
 // ===============================
+// SECURITY MIDDLEWARE
+// ===============================
+
+app.use(helmet());
+
+// General API rate limiter
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests. Please try again later.",
+  },
+});
+
+// Authentication rate limiter
+const isProduction = process.env.NODE_ENV === "production";
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+
+  // Skip authentication rate limiting during development
+  skip: () => !isProduction,
+
+  message: {
+    success: false,
+    message: "Too many authentication attempts. Please try again later.",
+  },
+});
+
+// ===============================
 // MIDDLEWARE
 // ===============================
 
@@ -32,6 +69,17 @@ app.use(
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+// Apply general API rate limiting
+app.use("/api", apiLimiter);
+
+// Apply stricter authentication rate limiting
+app.use("/api/auth", authLimiter);
+
+// ===============================
+// API ROUTES
+// ===============================
+
 app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/communities", communityRoutes);
@@ -53,11 +101,10 @@ app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
     message: "CircleUp backend is healthy",
-   
-      database:
-  mongoose.connection.readyState === 1
-    ? "Connected"
-    : "Disconnected",
+    database:
+      mongoose.connection.readyState === 1
+        ? "Connected"
+        : "Disconnected",
   });
 });
 
@@ -84,7 +131,6 @@ const startServer = async () => {
       console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
       console.log("--------------------------------");
     });
-
   } catch (error) {
     console.error("Server startup failed:", error.message);
     process.exit(1);

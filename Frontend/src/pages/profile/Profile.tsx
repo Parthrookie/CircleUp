@@ -106,7 +106,8 @@ function Profile() {
           throw new Error("Profile data was not returned by the server.");
         }
 
-        setCurrentUserId(serverProfile._id);
+        // The profile API returns the user's ID as `id`.
+        setCurrentUserId(serverProfile.id);
 
         const name = serverProfile.name || "";
 

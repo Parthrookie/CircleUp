@@ -26,6 +26,15 @@ import {
   uploadPostMediaToCloudinary,
 } from "../middleware/postCloudinaryMiddleware.js";
 
+import { normalizePostBody } from "../middleware/normalizePostBody.js";
+
+import {
+  authorizePostCreate,
+  authorizePostUpdate,
+} from "../middleware/postAuthorizationMiddleware.js";
+
+import { withMediaCleanup } from "../utils/mediaCleanup.js";
+
 
 
 import {
@@ -37,13 +46,18 @@ const router = express.Router();
 
 router.use(protect);
 
-// Create a post with optional media
+// Create a post with optional media.
+// Order matters: parse -> validate -> authorize -> upload -> save.
+// Authorization runs BEFORE the Cloudinary upload so rejected requests
+// never store files.
 router.post(
   "/",
   uploadPostMedia,
   validatePostMedia,
+  normalizePostBody,
+  authorizePostCreate,
   uploadPostMediaToCloudinary,
-  createPost
+  withMediaCleanup(createPost)
 );
 
 // Get community posts
@@ -63,10 +77,12 @@ router.get("/:id", getPostById);
 // Edit a post
 router.put(
   "/:id",
+  authorizePostUpdate,
   uploadPostMedia,
   validatePostMedia,
+  normalizePostBody,
   uploadPostMediaToCloudinary,
-  updatePost
+  withMediaCleanup(updatePost)
 );
 
 // Delete a post

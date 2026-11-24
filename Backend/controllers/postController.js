@@ -4,6 +4,10 @@ import Comment from "../models/Comment.js";
 import Community from "../models/Community.js";
 import Bookmark from "../models/Bookmark.js";
 import deleteFromCloudinary from "../utils/cloudinaryDelete.js";
+import {
+  canReadCommunity,
+  isCommunityMember,
+} from "../utils/communityAccess.js";
 
 // =====================================
 // HELPERS
@@ -15,9 +19,6 @@ const populatePost = (query) =>
   query
     .populate("author", "name username avatar")
     .populate("community", "name slug icon color");
-
-const isCommunityMember = (community, userId) =>
-  community.members.some((member) => String(member.user) === String(userId));
 
 const isModeratorOrOwner = (community, userId) =>
   community.members.some(
@@ -184,6 +185,7 @@ export const createPost = async (req, res) => {
     // Media uploads will be connected through upload middleware.
     const media = req.uploadedMedia || [];
 
+    // Values are normalized by normalizePostBody (JSON and multipart).
     const post = await Post.create({
       type,
       title,
@@ -195,10 +197,13 @@ export const createPost = async (req, res) => {
       poll: type === "poll" ? poll : null,
       hashtags: Array.isArray(hashtags) ? hashtags : [],
       mentions: Array.isArray(mentions) ? mentions : [],
-      isSpoiler: Boolean(isSpoiler),
+      isSpoiler: isSpoiler === true,
       spoilerLabel,
       linkPreview: linkPreview || null,
     });
+
+    // The uploaded media now belongs to this post; don't clean it up.
+    req.mediaCommitted = true;
 
     const populatedPost = await populatePost(Post.findById(post._id));
 
@@ -213,15 +218,7 @@ export const createPost = async (req, res) => {
       },
     });
   } catch (error) {
-    // Clean up Cloudinary files if post creation fails.
-    if (req.uploadedMedia?.length) {
-      await Promise.allSettled(
-        req.uploadedMedia.map((media) =>
-          deleteFromCloudinary(media.publicId, media.type),
-        ),
-      );
-    }
-
+    // Uploaded media is cleaned up by withMediaCleanup.
     return handleError(res, error);
   }
 };
@@ -253,7 +250,8 @@ export const getCommunityPosts = async (req, res) => {
       });
     }
 
-    if (!isCommunityMember(community, req.user._id)) {
+    // Public communities are readable by everyone; private ones by members.
+    if (!canReadCommunity(community, req.user._id)) {
       return res.status(403).json({
         success: false,
         message: "You cannot access this community's posts.",
@@ -339,15 +337,11 @@ export const getFeedPosts = async (req, res) => {
     let accessibleCommunityIds = [];
 
     if (tab === "for-you") {
-      accessibleCommunityIds = communities.map(
-        (community) => community._id,
-      );
+      accessibleCommunityIds = communities.map((community) => community._id);
     } else if (tab === "following") {
       accessibleCommunityIds = joinedCommunityIds;
     } else if (tab === "trending") {
-      accessibleCommunityIds = communities.map(
-        (community) => community._id,
-      );
+      accessibleCommunityIds = communities.map((community) => community._id);
     } else if (tab === "discover") {
       accessibleCommunityIds = communities
         .filter(
@@ -380,6 +374,10 @@ export const getFeedPosts = async (req, res) => {
           },
         },
       },
+    ];
+
+    // Reusable comment-counting stages.
+    const commentCountStages = [
       {
         $lookup: {
           from: Comment.collection.name,
@@ -393,18 +391,6 @@ export const getFeedPosts = async (req, res) => {
           commentCount: {
             $size: "$feedComments",
           },
-          engagementScore: {
-            $add: [
-              {
-                $size: {
-                  $ifNull: ["$likes", []],
-                },
-              },
-              {
-                $multiply: [{ $size: "$feedComments" }, 2],
-              },
-            ],
-          },
         },
       },
       {
@@ -416,6 +402,9 @@ export const getFeedPosts = async (req, res) => {
 
     // Keep the existing sorting for other feed tabs.
     if (tab === "trending") {
+      // Trending needs comment counts before sorting.
+      pipeline.push(...commentCountStages);
+
       pipeline.push({
         $sort: {
           engagementScore: -1,
@@ -467,6 +456,29 @@ export const getFeedPosts = async (req, res) => {
 
       // Apply pagination after shuffling.
       posts = posts.slice((page - 1) * limit, page * limit);
+
+      // Count comments only for the posts on the current page.
+      if (posts.length > 0) {
+        const commentResults = await Post.aggregate([
+          {
+            $match: {
+              _id: {
+                $in: posts.map((post) => post._id),
+              },
+            },
+          },
+          ...commentCountStages,
+        ]);
+
+        const commentCountMap = new Map(
+          commentResults.map((post) => [String(post._id), post.commentCount]),
+        );
+
+        posts = posts.map((post) => ({
+          ...post,
+          commentCount: commentCountMap.get(String(post._id)) || 0,
+        }));
+      }
     } else {
       // Existing pagination behavior for other tabs.
       const [result] = await Post.aggregate([
@@ -480,6 +492,7 @@ export const getFeedPosts = async (req, res) => {
               {
                 $limit: limit,
               },
+              ...commentCountStages,
             ],
             totalCount: [
               {
@@ -605,7 +618,8 @@ export const getPostById = async (req, res) => {
 
     const community = await Community.findById(post.community._id);
 
-    if (!community || !isCommunityMember(community, req.user._id)) {
+    // Same rule as the feed: public posts are readable, private are not.
+    if (!community || !canReadCommunity(community, req.user._id)) {
       return res.status(403).json({
         success: false,
         message: "You cannot access this post.",
@@ -700,6 +714,9 @@ export const updatePost = async (req, res) => {
     // Save the updated post.
     await post.save();
 
+    // New media now belongs to the post; don't clean it up.
+    req.mediaCommitted = true;
+
     // Delete old media only after the database update succeeds.
     if (newMediaUploaded) {
       await Promise.allSettled(
@@ -733,15 +750,8 @@ export const updatePost = async (req, res) => {
       },
     });
   } catch (error) {
-    // Clean up newly uploaded files if the update fails.
-    if (newMediaUploaded && req.uploadedMedia?.length > 0) {
-      await Promise.allSettled(
-        req.uploadedMedia.map((media) =>
-          deleteFromCloudinary(media.publicId, media.type),
-        ),
-      );
-    }
-
+    // Newly uploaded media is cleaned up by withMediaCleanup unless the
+    // post was already saved with it.
     return handleError(res, error);
   }
 };
@@ -751,6 +761,8 @@ export const updatePost = async (req, res) => {
 // =====================================
 
 export const deletePost = async (req, res) => {
+  const session = await mongoose.startSession();
+
   try {
     const { id } = req.params;
 
@@ -761,39 +773,60 @@ export const deletePost = async (req, res) => {
       });
     }
 
-    const post = await Post.findById(id);
+    let mediaToDelete = [];
 
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: "Post not found.",
-      });
-    }
+    await session.withTransaction(async () => {
+      const post = await Post.findById(id).session(session);
 
-    const isAuthor = String(post.author) === String(req.user._id);
+      if (!post) {
+        const error = new Error("Post not found.");
+        error.statusCode = 404;
+        throw error;
+      }
 
-    const community = await Community.findById(post.community);
+      const isAuthor = String(post.author) === String(req.user._id);
 
-    const canModerate =
-      community && isModeratorOrOwner(community, req.user._id);
+      const community = await Community.findById(post.community).session(
+        session,
+      );
 
-    if (!isAuthor && !canModerate) {
-      return res.status(403).json({
-        success: false,
-        message: "You do not have permission to delete this post.",
-      });
-    }
+      const canModerate =
+        community && isModeratorOrOwner(community, req.user._id);
 
-    // Delete associated comments.
-    await Comment.deleteMany({ post: post._id });
+      if (!isAuthor && !canModerate) {
+        const error = new Error(
+          "You do not have permission to delete this post.",
+        );
+        error.statusCode = 403;
+        throw error;
+      }
 
-    // Delete associated bookmarks.
-    await Bookmark.deleteMany({ post: post._id });
+      // Collect media before deleting the post.
+      mediaToDelete = (post.media || []).map((media) => ({
+        publicId: media.publicId,
+        type: media.type,
+      }));
 
-    // Delete associated media from Cloudinary.
-    if (post.media?.length) {
+      // Delete associated comments.
+      await Comment.deleteMany({
+        post: post._id,
+      }).session(session);
+
+      // Delete associated bookmarks.
+      await Bookmark.deleteMany({
+        post: post._id,
+      }).session(session);
+
+      // Delete the post.
+      await Post.deleteOne({
+        _id: post._id,
+      }).session(session);
+    });
+
+    // Delete Cloudinary media only after the transaction succeeds.
+    if (mediaToDelete.length > 0) {
       const cleanupResults = await Promise.allSettled(
-        post.media.map((media) =>
+        mediaToDelete.map((media) =>
           deleteFromCloudinary(media.publicId, media.type),
         ),
       );
@@ -805,15 +838,21 @@ export const deletePost = async (req, res) => {
       });
     }
 
-    // Delete the post.
-    await post.deleteOne();
-
     return res.status(200).json({
       success: true,
       message: "Post and its comments deleted successfully.",
     });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     return handleError(res, error);
+  } finally {
+    await session.endSession();
   }
 };
 
@@ -843,10 +882,10 @@ export const likePost = async (req, res) => {
 
     const community = await Community.findById(post.community);
 
-    if (!community || !isCommunityMember(community, req.user._id)) {
+    if (!community || !canReadCommunity(community, req.user._id)) {
       return res.status(403).json({
         success: false,
-        message: "You must be a community member to like this post.",
+        message: "You cannot like posts from this community.",
       });
     }
 
@@ -895,10 +934,10 @@ export const unlikePost = async (req, res) => {
 
     const community = await Community.findById(post.community);
 
-    if (!community || !isCommunityMember(community, req.user._id)) {
+    if (!community || !canReadCommunity(community, req.user._id)) {
       return res.status(403).json({
         success: false,
-        message: "You must be a community member to unlike this post.",
+        message: "You cannot unlike posts from this community.",
       });
     }
 
@@ -1032,70 +1071,155 @@ export const getSavedPosts = async (req, res) => {
 
     const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
 
-    const bookmarks = await Bookmark.find({
-      user: req.user._id,
-    })
-      .sort({ createdAt: -1 })
-      .populate({
-        path: "post",
-        populate: [
-          {
-            path: "author",
-            select: "name username avatar",
+    const userId = req.user._id;
+
+    // Filter accessible bookmarks and paginate inside MongoDB.
+    const [result] = await Bookmark.aggregate([
+      {
+        $match: {
+          user: userId,
+        },
+      },
+      {
+        $sort: {
+          createdAt: -1,
+        },
+      },
+      {
+        $lookup: {
+          from: Post.collection.name,
+          localField: "post",
+          foreignField: "_id",
+          as: "post",
+        },
+      },
+      {
+        $unwind: "$post",
+      },
+      {
+        $lookup: {
+          from: Community.collection.name,
+          localField: "post.community",
+          foreignField: "_id",
+          as: "communityData",
+        },
+      },
+      {
+        $unwind: "$communityData",
+      },
+      {
+        // Exclude inaccessible private-community posts.
+        $match: {
+          $or: [
+            {
+              "communityData.privacy": {
+                $ne: "private",
+              },
+            },
+            {
+              "communityData.owner": userId,
+            },
+            {
+              "communityData.members": {
+                $elemMatch: {
+                  user: userId,
+                },
+              },
+            },
+          ],
+        },
+      },
+      {
+        $facet: {
+          bookmarks: [
+            {
+              $skip: (page - 1) * limit,
+            },
+            {
+              $limit: limit,
+            },
+            {
+              $project: {
+                post: 1,
+                createdAt: 1,
+              },
+            },
+          ],
+          totalCount: [
+            {
+              $count: "total",
+            },
+          ],
+        },
+      },
+    ]);
+
+    const bookmarks = result?.bookmarks || [];
+
+    const total = result?.totalCount?.[0]?.total || 0;
+
+    // Populate author and community information.
+    const populatedPosts = await Post.populate(
+      bookmarks.map((bookmark) => bookmark.post),
+      [
+        {
+          path: "author",
+          select: "name username avatar",
+        },
+        {
+          path: "community",
+          select: "name slug icon color",
+        },
+      ]
+    );
+
+    // Count comments for all current-page posts in one query.
+    const postIds = populatedPosts.map((post) => post._id);
+
+    let commentCountMap = new Map();
+
+    if (postIds.length > 0) {
+      const commentResults = await Comment.aggregate([
+        {
+          $match: {
+            post: {
+              $in: postIds,
+            },
           },
-          {
-            path: "community",
-            select: "name slug icon color privacy members owner",
+        },
+        {
+          $group: {
+            _id: "$post",
+            count: {
+              $sum: 1,
+            },
           },
-        ],
-      });
+        },
+      ]);
 
-    // Exclude deleted posts and posts in inaccessible private communities.
-    const accessibleBookmarks = bookmarks.filter((bookmark) => {
-      const post = bookmark.post;
-
-      if (!post || !post.community) {
-        return false;
-      }
-
-      const community = post.community;
-
-      if (community.privacy !== "private") {
-        return true;
-      }
-
-      return (
-        String(community.owner) === String(req.user._id) ||
-        isCommunityMember(community, req.user._id)
+      commentCountMap = new Map(
+        commentResults.map((item) => [
+          String(item._id),
+          item.count,
+        ])
       );
-    });
+    }
 
-    const total = accessibleBookmarks.length;
+    // Format saved posts.
+const posts = populatedPosts.map((post, index) => {
+  const postObject =
+    typeof post.toObject === "function"
+      ? post.toObject()
+      : post;
 
-    const paginatedBookmarks = accessibleBookmarks.slice(
-      (page - 1) * limit,
-      page * limit,
-    );
-
-    const posts = await Promise.all(
-      paginatedBookmarks.map(async (bookmark) => {
-        const post = bookmark.post;
-
-        const commentCount = await Comment.countDocuments({
-          post: post._id,
-        });
-
-        const postObject = post.toObject();
-
-        return {
-          ...postObject,
-          poll: formatPollResults(postObject.poll, req.user._id),
-          commentCount,
-          isBookmarked: true,
-          bookmarkedAt: bookmark.createdAt,
-        };
-      }),
-    );
+  return {
+    ...postObject,
+    poll: formatPollResults(postObject.poll, userId),
+    commentCount: commentCountMap.get(String(postObject._id)) || 0,
+    isBookmarked: true,
+    bookmarkedAt: bookmarks[index].createdAt,
+  };
+});
 
     return res.status(200).json({
       success: true,

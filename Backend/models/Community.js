@@ -3,6 +3,45 @@ import mongoose from "mongoose";
 const { Schema } = mongoose;
 
 // =====================================
+// COMMUNITY OPTIONS
+// =====================================
+
+export const COMMUNITY_CATEGORIES = [
+  "Anime",
+  "Gaming",
+  "Technology",
+  "Art",
+  "Books",
+  "Photography",
+  "Fitness",
+  "Music",
+];
+
+export const COMMUNITY_ICONS = [
+  "🌐",
+  "🌟", "🎌", "💻", "🎨", "🎮",
+  "📚", "📸", "💪", "🎧", "🚀",
+  "⚽", "🌍", "🔬", "🎬", "🐱",
+  "✈️", "🍳", "🎯", "💡", "🎵",
+  "🍕", "🌱", "🏆", "🧠", "✨",
+];
+
+export const COMMUNITY_BANNERS = [
+  "linear-gradient(135deg, #7c3aed, #312e81)",
+  "linear-gradient(135deg, #2563eb, #0f172a)",
+  "linear-gradient(135deg, #f97316, #be123c)",
+  "linear-gradient(135deg, #059669, #064e3b)",
+  "linear-gradient(135deg, #ec4899, #831843)",
+  "linear-gradient(135deg, #475569, #0f172a)",
+  "linear-gradient(135deg, #2563eb, #1e3a8a)",
+  "linear-gradient(135deg, #db2777, #831843)",
+  "linear-gradient(135deg, #ea580c, #7c2d12)",
+  "linear-gradient(135deg, #0891b2, #164e63)",
+  "linear-gradient(135deg, #4f46e5, #7e22ce)",
+  "linear-gradient(135deg, #be123c, #881337)",
+];
+
+// =====================================
 // COMMUNITY MEMBER
 // =====================================
 
@@ -59,7 +98,8 @@ const communitySchema = new Schema(
       type: String,
       required: true,
       trim: true,
-      maxlength: 60,
+      minlength: 3,
+      maxlength: 40,
     },
 
     slug: {
@@ -74,42 +114,57 @@ const communitySchema = new Schema(
       type: String,
       required: true,
       trim: true,
+      enum: COMMUNITY_CATEGORIES,
     },
 
     description: {
       type: String,
-      default: "",
+      required: true,
       trim: true,
-      maxlength: 500,
+      minlength: 10,
+      maxlength: 300,
     },
 
     // Appearance
     icon: {
       type: String,
+      enum: COMMUNITY_ICONS,
       default: "🌐",
     },
 
     color: {
       type: String,
       default: "#635bdb",
+      maxlength: 50,
     },
 
     banner: {
       type: String,
-      default: "",
+      enum: COMMUNITY_BANNERS,
+      default: COMMUNITY_BANNERS[0],
     },
 
     // Community Rules
     rules: {
-      type: [String],
+      type: [
+        {
+          type: String,
+          trim: true,
+          maxlength: 120,
+        },
+      ],
       default: [],
+      validate: {
+        validator: (rules) => rules.length <= 10,
+        message: "A community cannot have more than 10 rules.",
+      },
     },
 
     // Ownership
     owner: {
       type: Schema.Types.ObjectId,
       ref: "User",
-      required:true,
+      required: true,
     },
 
     // Privacy

@@ -52,6 +52,7 @@ const pollOptionSchema = new Schema(
       type: String,
       required: true,
       trim: true,
+      minlength: 1,
       maxlength: 100,
     },
 
@@ -74,6 +75,7 @@ const pollSchema = new Schema(
       type: String,
       required: true,
       trim: true,
+      minlength: 1,
       maxlength: 300,
     },
 

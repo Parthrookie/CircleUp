@@ -11,13 +11,16 @@ const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, callback) => {
   if (allowedTypes.includes(file.mimetype)) {
-    callback(null, true);
-  } else {
-    callback(
-      new Error("Only JPEG, PNG, and WebP images are allowed."),
-      false
-    );
+    return callback(null, true);
   }
+
+  const error = new Error(
+    "Only JPEG, PNG, and WebP images are allowed."
+  );
+
+  error.statusCode = 415;
+
+  callback(error, false);
 };
 
 const upload = multer({

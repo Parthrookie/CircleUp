@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Comment from "../models/Comment.js";
 import Post from "../models/Post.js";
 import Community from "../models/Community.js";
+import { canReadCommunity } from "../utils/communityAccess.js";
 
 // =====================================
 // HELPERS
@@ -75,12 +76,12 @@ export const createComment = async (req, res) => {
 
     const community = await Community.findById(post.community);
 
-    if (!community || !isCommunityMember(community, req.user._id)) {
-      return res.status(403).json({
-        success: false,
-        message: "You must be a community member to comment.",
-      });
-    }
+    if (!community || !canReadCommunity(community, req.user._id)) {
+  return res.status(403).json({
+    success: false,
+    message: "You cannot comment on posts from this community.",
+  });
+}
 
     // Validate the parent comment when creating a reply.
     if (parentComment) {
@@ -159,7 +160,9 @@ export const getPostComments = async (req, res) => {
 
     const community = await Community.findById(post.community);
 
-    if (!community || !isCommunityMember(community, req.user._id)) {
+    // Public communities' comments are readable; writing still requires
+    // membership (see createComment and the like endpoints).
+    if (!community || !canReadCommunity(community, req.user._id)) {
       return res.status(403).json({
         success: false,
         message: "You cannot access these comments.",
@@ -377,12 +380,12 @@ export const likeComment = async (req, res) => {
 
     const community = await Community.findById(post.community);
 
-    if (!community || !isCommunityMember(community, req.user._id)) {
-      return res.status(403).json({
-        success: false,
-        message: "You must be a community member to like comments.",
-      });
-    }
+    if (!community || !canReadCommunity(community, req.user._id)) {
+  return res.status(403).json({
+    success: false,
+    message: "You cannot like on posts from this community.",
+  });
+}
 
     const updatedComment = await Comment.findByIdAndUpdate(
       id,
@@ -438,12 +441,12 @@ export const unlikeComment = async (req, res) => {
 
     const community = await Community.findById(post.community);
 
-    if (!community || !isCommunityMember(community, req.user._id)) {
-      return res.status(403).json({
-        success: false,
-        message: "You must be a community member to unlike comments.",
-      });
-    }
+   if (!community || !canReadCommunity(community, req.user._id)) {
+  return res.status(403).json({
+    success: false,
+    message: "You cannot unlike on posts from this community.",
+  });
+}
 
     const updatedComment = await Comment.findByIdAndUpdate(
       id,

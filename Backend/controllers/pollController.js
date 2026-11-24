@@ -62,15 +62,25 @@ const handleError = (res, error, message) => {
   });
 };
 
+const createHttpError = (statusCode, message) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
 // =====================================
 // VOTE ON POLL
 // =====================================
 
 export const voteOnPoll = async (req, res) => {
+  const session = await mongoose.startSession();
+
   try {
     const { id } = req.params;
     const { optionIds } = req.body;
     const userId = req.user._id;
+
+    let pollResults;
 
     if (!isValidObjectId(id)) {
       return res.status(400).json({
@@ -93,51 +103,6 @@ export const voteOnPoll = async (req, res) => {
       });
     }
 
-    const post = await Post.findById(id);
-
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: "Post not found.",
-      });
-    }
-
-    if (post.type !== "poll" || !post.poll) {
-      return res.status(400).json({
-        success: false,
-        message: "This post does not contain a poll.",
-      });
-    }
-
-    const community = await Community.findById(post.community);
-
-    if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found.",
-      });
-    }
-
-    if (
-      community.privacy === "private" &&
-      !isCommunityMember(community, userId)
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "You must be a community member to vote in this poll.",
-      });
-    }
-
-    if (
-      post.poll.expiresAt &&
-      new Date() >= post.poll.expiresAt
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "This poll has expired.",
-      });
-    }
-
     const uniqueOptionIds = [...new Set(optionIds.map(String))];
 
     if (uniqueOptionIds.length !== optionIds.length) {
@@ -147,55 +112,105 @@ export const voteOnPoll = async (req, res) => {
       });
     }
 
-    if (
-      !post.poll.allowMultipleVotes &&
-      uniqueOptionIds.length !== 1
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "You can select only one option in this poll.",
-      });
-    }
+    await session.withTransaction(async () => {
+      const post = await Post.findById(id).session(session);
 
-    if (uniqueOptionIds.length > post.poll.options.length) {
-      return res.status(400).json({
-        success: false,
-        message: "Too many options selected.",
-      });
-    }
+      if (!post) {
+        throw createHttpError(404, "Post not found.");
+      }
 
-    const selectedOptions = post.poll.options.filter((option) =>
-      uniqueOptionIds.includes(option._id.toString())
-    );
+      if (post.type !== "poll" || !post.poll) {
+        throw createHttpError(
+          400,
+          "This post does not contain a poll."
+        );
+      }
 
-    if (selectedOptions.length !== uniqueOptionIds.length) {
-      return res.status(400).json({
-        success: false,
-        message: "One or more selected options do not belong to this poll.",
-      });
-    }
+      const community = await Community.findById(
+        post.community
+      ).session(session);
 
-    // Remove the user's previous selections.
-    post.poll.options.forEach((option) => {
-      option.votes = option.votes.filter(
-        (voterId) => voterId.toString() !== userId.toString()
+      if (!community) {
+        throw createHttpError(404, "Community not found.");
+      }
+
+      if (
+        community.privacy === "private" &&
+        !isCommunityMember(community, userId)
+      ) {
+        throw createHttpError(
+          403,
+          "You must be a community member to vote in this poll."
+        );
+      }
+
+      if (
+        post.poll.expiresAt &&
+        new Date() >= post.poll.expiresAt
+      ) {
+        throw createHttpError(400, "This poll has expired.");
+      }
+
+      if (
+        !post.poll.allowMultipleVotes &&
+        uniqueOptionIds.length !== 1
+      ) {
+        throw createHttpError(
+          400,
+          "You can select only one option in this poll."
+        );
+      }
+
+      if (uniqueOptionIds.length > post.poll.options.length) {
+        throw createHttpError(400, "Too many options selected.");
+      }
+
+      const selectedOptions = post.poll.options.filter(
+        (option) =>
+          uniqueOptionIds.includes(option._id.toString())
       );
-    });
 
-    // Apply the new selections.
-    selectedOptions.forEach((option) => {
-      option.votes.addToSet(userId);
-    });
+      if (selectedOptions.length !== uniqueOptionIds.length) {
+        throw createHttpError(
+          400,
+          "One or more selected options do not belong to this poll."
+        );
+      }
 
-    await post.save();
+      // Remove previous selections.
+      post.poll.options.forEach((option) => {
+        option.votes = option.votes.filter(
+          (voterId) =>
+            voterId.toString() !== userId.toString()
+        );
+      });
+
+      // Apply the new selections.
+      selectedOptions.forEach((option) => {
+        option.votes.addToSet(userId);
+      });
+
+      await post.save({ session });
+
+      pollResults = getPollResults(post.poll, userId);
+    });
 
     return res.status(200).json({
       success: true,
       message: "Your vote has been submitted.",
-      poll: getPollResults(post.poll, userId),
+      poll: pollResults,
     });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     return handleError(res, error, "Failed to submit your vote.");
+  } finally {
+    await session.endSession();
   }
 };
 
@@ -204,9 +219,13 @@ export const voteOnPoll = async (req, res) => {
 // =====================================
 
 export const removePollVote = async (req, res) => {
+  const session = await mongoose.startSession();
+
   try {
     const { id } = req.params;
     const userId = req.user._id;
+
+    let pollResults;
 
     if (!isValidObjectId(id)) {
       return res.status(400).json({
@@ -215,65 +234,75 @@ export const removePollVote = async (req, res) => {
       });
     }
 
-    const post = await Post.findById(id);
+    await session.withTransaction(async () => {
+      const post = await Post.findById(id).session(session);
 
-    if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: "Post not found.",
+      if (!post) {
+        throw createHttpError(404, "Post not found.");
+      }
+
+      if (post.type !== "poll" || !post.poll) {
+        throw createHttpError(
+          400,
+          "This post does not contain a poll."
+        );
+      }
+
+      const community = await Community.findById(
+        post.community
+      ).session(session);
+
+      if (!community) {
+        throw createHttpError(404, "Community not found.");
+      }
+
+      if (
+        community.privacy === "private" &&
+        !isCommunityMember(community, userId)
+      ) {
+        throw createHttpError(
+          403,
+          "You must be a community member to manage your vote."
+        );
+      }
+
+      if (
+        post.poll.expiresAt &&
+        new Date() >= post.poll.expiresAt
+      ) {
+        throw createHttpError(
+          400,
+          "You cannot withdraw your vote after this poll expires."
+        );
+      }
+
+      post.poll.options.forEach((option) => {
+        option.votes = option.votes.filter(
+          (voterId) =>
+            voterId.toString() !== userId.toString()
+        );
       });
-    }
 
-    if (post.type !== "poll" || !post.poll) {
-      return res.status(400).json({
-        success: false,
-        message: "This post does not contain a poll.",
-      });
-    }
+      await post.save({ session });
 
-    const community = await Community.findById(post.community);
-
-    if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found.",
-      });
-    }
-
-    if (
-      community.privacy === "private" &&
-      !isCommunityMember(community, userId)
-    ) {
-      return res.status(403).json({
-        success: false,
-        message: "You must be a community member to manage your vote.",
-      });
-    }
-
-    if (
-      post.poll.expiresAt &&
-      new Date() >= post.poll.expiresAt
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "You cannot withdraw your vote after this poll expires.",
-      });
-    }
-
-    post.poll.options.forEach((option) => {
-      option.votes = option.votes.filter(
-        (voterId) => voterId.toString() !== userId.toString()
-      );
+      pollResults = getPollResults(post.poll, userId);
     });
-
-    await post.save();
 
     return res.status(200).json({
       success: true,
       message: "Your vote has been withdrawn.",
-      poll: getPollResults(post.poll, userId),
+      poll: pollResults,
     });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     return handleError(res, error, "Failed to withdraw your vote.");
+  } finally {
+    await session.endSession();
   }
 };

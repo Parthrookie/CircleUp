@@ -30,6 +30,7 @@ const commentSchema = new Schema(
       type: String,
       required: true,
       trim: true,
+      minlength: 1,
       maxlength: 2000,
     },
 

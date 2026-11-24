@@ -44,8 +44,6 @@ export const updateProfile = async (req, res, next) => {
       username,
       bio,
       location,
-      avatarImage,
-      coverImage,
       interests,
     } = req.body;
 
@@ -72,6 +70,13 @@ export const updateProfile = async (req, res, next) => {
 
     // Update username
     if (username !== undefined) {
+      if (typeof username !== "string") {
+        return res.status(400).json({
+          success: false,
+          message: "Username must be a string",
+        });
+      }
+
       const normalizedUsername = username
         .trim()
         .replace(/^@/, "")
@@ -113,30 +118,6 @@ export const updateProfile = async (req, res, next) => {
       }
 
       user.location = location.trim();
-    }
-
-    // Update profile picture
-    if (avatarImage !== undefined) {
-      if (typeof avatarImage !== "string") {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid profile image",
-        });
-      }
-
-      user.avatar = avatarImage;
-    }
-
-    // Update cover image
-    if (coverImage !== undefined) {
-      if (typeof coverImage !== "string") {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid cover image",
-        });
-      }
-
-      user.coverImage = coverImage;
     }
 
     // Update interests

@@ -35,6 +35,11 @@ const userSchema = new mongoose.Schema(
       },
     },
 
+    passwordChangedAt: {
+      type: Date,
+      select: false,
+    },
+
     googleId: {
       type: String,
       unique: true,
@@ -74,19 +79,19 @@ const userSchema = new mongoose.Schema(
     },
 
     coverPosition: {
-  x: {
-    type: Number,
-    default: 50,
-    min: 0,
-    max: 100,
-  },
-  y: {
-    type: Number,
-    default: 50,
-    min: 0,
-    max: 100,
-  },
-},
+      x: {
+        type: Number,
+        default: 50,
+        min: 0,
+        max: 100,
+      },
+      y: {
+        type: Number,
+        default: 50,
+        min: 0,
+        max: 100,
+      },
+    },
 
     bio: {
       type: String,

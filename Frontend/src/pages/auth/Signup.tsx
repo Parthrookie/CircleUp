@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate,Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import GoogleSignInButton from "../../components/auth/GoogleSignInButton";
 
@@ -95,10 +95,10 @@ function Signup() {
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-const [errorMessage, setErrorMessage] = useState("");
-const [successMessage, setSuccessMessage] = useState("");
-const navigate = useNavigate();
-const { googleLogin } = useAuth();
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const navigate = useNavigate();
+  const { googleLogin } = useAuth();
 
   const [formData, setFormData] = useState({
     name: "",
@@ -117,105 +117,100 @@ const { googleLogin } = useAuth();
     );
   };
 
-  const handleSubmit = async (
-  event: React.FormEvent<HTMLFormElement>,
-) => {
-  event.preventDefault();
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
 
-  setErrorMessage("");
-  setSuccessMessage("");
+    setErrorMessage("");
+    setSuccessMessage("");
 
-  if (formData.password !== formData.confirmPassword) {
-    setErrorMessage("Passwords do not match.");
-    return;
-  }
-
-  if (selectedInterests.length === 0) {
-    setErrorMessage("Please select at least one interest.");
-    return;
-  }
-
-  if (!acceptedTerms) {
-    setErrorMessage("Please accept the Terms and Conditions.");
-    return;
-  }
-
-  try {
-    setIsSubmitting(true);
-
-    const response = await fetch(
-      `${import.meta.env.VITE_API_URL}/auth/register`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name: formData.name.trim(),
-          email: formData.email.trim().toLowerCase(),
-          password: formData.password,
-          interests: selectedInterests,
-        }),
-      },
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || "Registration failed.");
+    if (formData.password !== formData.confirmPassword) {
+      setErrorMessage("Passwords do not match.");
+      return;
     }
 
-    setSuccessMessage(
-      "Your CircleUp account has been created successfully! You can now log in.",
-    );
+    if (selectedInterests.length === 0) {
+      setErrorMessage("Please select at least one interest.");
+      return;
+    }
 
-    setFormData({
-      name: "",
-      email: "",
-      password: "",
-      confirmPassword: "",
-    });
+    if (!acceptedTerms) {
+      setErrorMessage("Please accept the Terms and Conditions.");
+      return;
+    }
 
-    setSelectedInterests([]);
-    setAcceptedTerms(false);
+    try {
+      setIsSubmitting(true);
 
-  } catch (error) {
-    setErrorMessage(
-      error instanceof Error
-        ? error.message
-        : "Something went wrong. Please try again.",
-    );
-  } finally {
-    setIsSubmitting(false);
-  }
-}
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL}/auth/register`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name: formData.name.trim(),
+            email: formData.email.trim().toLowerCase(),
+            password: formData.password,
+            interests: selectedInterests,
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Registration failed.");
+      }
+
+      setSuccessMessage(
+        "Your CircleUp account has been created successfully! You can now log in.",
+      );
+
+      setFormData({
+        name: "",
+        email: "",
+        password: "",
+        confirmPassword: "",
+      });
+
+      setSelectedInterests([]);
+      setAcceptedTerms(false);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleGoogleSignup = async (credential: string) => {
-  setErrorMessage("");
-  setSuccessMessage("");
+    setErrorMessage("");
+    setSuccessMessage("");
 
-  try {
-    setIsSubmitting(true);
+    try {
+      setIsSubmitting(true);
 
-    await googleLogin(credential);
+      await googleLogin(credential);
 
-    navigate("/");
-  } catch (error) {
-    setErrorMessage(
-      error instanceof Error
-        ? error.message
-        : "Google sign-up failed. Please try again.",
-    );
-  } finally {
-    setIsSubmitting(false);
-  }
-};
+      navigate("/");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Google sign-up failed. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
-const handleGoogleError = () => {
-  setErrorMessage(
-    "Unable to initialize Google Sign-In. Please try again.",
-  );
-};
+  const handleGoogleError = () => {
+    setErrorMessage("Unable to initialize Google Sign-In. Please try again.");
+  };
 
   return (
     <div className="min-h-screen bg-white lg:grid lg:grid-cols-[3fr_2fr]">
@@ -504,44 +499,38 @@ const handleGoogleError = () => {
                 </label>
               </div>
 
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600"
+                >
+                  {errorMessage}
+                </div>
+              )}
 
-                  {errorMessage && (
-  <div
-    role="alert"
-    className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600"
-  >
-    {errorMessage}
-  </div>
-)}
+              {successMessage && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+                >
+                  {successMessage}
 
-{successMessage && (
-  <div
-    role="status"
-    className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
-  >
-    {successMessage}
-
-    <Link
-      to="/login"
-      className="ml-1 font-bold underline"
-    >
-      Login here
-    </Link>
-  </div>
-)}
-
-
+                  <Link to="/login" className="ml-1 font-bold underline">
+                    Login here
+                  </Link>
+                </div>
+              )}
 
               {/* Create Account */}
               <button
-  type="submit"
-  disabled={isSubmitting}
-  className="flex w-full items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-[#7664e8] via-[#6855dc] to-[#5544c7] py-4 font-bold text-white shadow-lg shadow-purple-500/30 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-purple-500/40 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
->
-  {isSubmitting ? "Creating Account..." : "Create Account"}
+                type="submit"
+                disabled={isSubmitting}
+                className="flex w-full items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-[#7664e8] via-[#6855dc] to-[#5544c7] py-4 font-bold text-white shadow-lg shadow-purple-500/30 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-purple-500/40 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+              >
+                {isSubmitting ? "Creating Account..." : "Create Account"}
 
-  {!isSubmitting && <ArrowRight size={20} />}
-</button>
+                {!isSubmitting && <ArrowRight size={20} />}
+              </button>
 
               {/* Divider */}
               <div className="relative flex items-center">
@@ -556,10 +545,10 @@ const handleGoogleError = () => {
 
               {/* Google Signup */}
               {/* Google Signup */}
-<GoogleSignInButton
-  onSuccess={handleGoogleSignup}
-  onError={handleGoogleError}
-/>
+              <GoogleSignInButton
+                onSuccess={handleGoogleSignup}
+                onError={handleGoogleError}
+              />
             </form>
 
             {/* Login Link */}
@@ -628,51 +617,47 @@ const handleGoogleError = () => {
           </motion.div>
 
           {/* Community Dashboard */}
-<motion.div
-  initial={
-    shouldReduceMotion ? false : { opacity: 0, y: 30, scale: 0.96 }
-  }
-  animate={{ opacity: 1, y: 0, scale: 1 }}
-  transition={{ duration: 0.8, delay: 0.2 }}
-  className="relative mx-auto w-full max-w-[540px] rounded-[2rem] border border-white/15 bg-white/[0.08] px-7 py-9 shadow-2xl shadow-black/20 backdrop-blur-2xl"
->
-  {/* Dashboard Header */}
-  <div className="mb-8 flex items-center justify-between">
-    <div>
-      <p className="text-xs font-medium uppercase tracking-[0.2em] text-purple-300">
-        Explore Together
-      </p>
+          <motion.div
+            initial={
+              shouldReduceMotion ? false : { opacity: 0, y: 30, scale: 0.96 }
+            }
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.8, delay: 0.2 }}
+            className="relative mx-auto w-full max-w-[540px] rounded-[2rem] border border-white/15 bg-white/[0.08] px-7 py-9 shadow-2xl shadow-black/20 backdrop-blur-2xl"
+          >
+            {/* Dashboard Header */}
+            <div className="mb-8 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[0.2em] text-purple-300">
+                  Explore Together
+                </p>
 
-      <h3 className="mt-1 text-xl font-bold">
-        Find your community
-      </h3>
-    </div>
+                <h3 className="mt-1 text-xl font-bold">Find your community</h3>
+              </div>
 
-    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-400/15">
-      <Users size={23} className="text-purple-300" />
-    </div>
-  </div>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-400/15">
+                <Users size={23} className="text-purple-300" />
+              </div>
+            </div>
 
-  {/* Community Cards */}
-  <div className="grid grid-cols-2 gap-x-7 gap-y-10 px-2 py-3">
-    {showcaseCommunities.map((community, index) => {
-      const Icon = community.icon;
+            {/* Community Cards */}
+            <div className="grid grid-cols-2 gap-x-7 gap-y-10 px-2 py-3">
+              {showcaseCommunities.map((community, index) => {
+                const Icon = community.icon;
 
-      return (
-        <motion.div
-          key={community.name}
-          initial={
-            shouldReduceMotion ? false : { opacity: 0, y: 20 }
-          }
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.6,
-            delay: shouldReduceMotion ? 0 : 0.4 + index * 0.12,
-          }}
-          whileHover={
-            shouldReduceMotion ? undefined : { scale: 1.025 }
-          }
-          className={`relative flex min-h-[165px] flex-col justify-between overflow-hidden rounded-2xl border ${community.border} bg-gradient-to-br ${community.color} p-5 shadow-lg shadow-black/10
+                return (
+                  <motion.div
+                    key={community.name}
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.6,
+                      delay: shouldReduceMotion ? 0 : 0.4 + index * 0.12,
+                    }}
+                    whileHover={
+                      shouldReduceMotion ? undefined : { scale: 1.025 }
+                    }
+                    className={`relative flex min-h-[165px] flex-col justify-between overflow-hidden rounded-2xl border ${community.border} bg-gradient-to-br ${community.color} p-5 shadow-lg shadow-black/10
             ${
               index === 0
                 ? "-translate-y-2"
@@ -683,28 +668,32 @@ const handleGoogleError = () => {
                     : "-translate-x-2 translate-y-1"
             }
           `}
-        >
-         <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/10 blur-2xl" />
+                  >
+                    <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/10 blur-2xl" />
 
-{/* Large Centered Community Icon */}
-<div className="relative z-10 flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 shadow-inner">
-  <Icon size={42} strokeWidth={1.8} className={community.iconColor} />
-</div>
+                    {/* Large Centered Community Icon */}
+                    <div className="relative z-10 flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 shadow-inner">
+                      <Icon
+                        size={42}
+                        strokeWidth={1.8}
+                        className={community.iconColor}
+                      />
+                    </div>
 
-{/* Community Name */}
-<div className="relative z-10">
-  <h4 className="text-base font-bold leading-snug">
-    {community.name}
-  </h4>
-</div>
-        </motion.div>
-      );
-    })}
-  </div>
+                    {/* Community Name */}
+                    <div className="relative z-10">
+                      <h4 className="text-base font-bold leading-snug">
+                        {community.name}
+                      </h4>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
 
-  {/* Bottom Spacing */}
-  <div className="h-3" />
-</motion.div>
+            {/* Bottom Spacing */}
+            <div className="h-3" />
+          </motion.div>
         </div>
 
         {/* Bottom Message */}

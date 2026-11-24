@@ -4,11 +4,12 @@ import crypto from "crypto";
 import User from "../models/User.js";
 import sendEmail from "../utils/sendEmail.js";
 import { OAuth2Client } from "google-auth-library";
+import {
+  authCookieOptions,
+  clearAuthCookieOptions,
+} from "../config/cookieOptions.js";
 
-
-const googleClient = new OAuth2Client(
-  process.env.GOOGLE_CLIENT_ID
-);
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 // =====================================
 // REGISTER USER
@@ -72,7 +73,7 @@ export const registerUser = async (req, res) => {
     const validInterests = [...new Set(interests)];
 
     const invalidInterest = validInterests.some(
-      (interest) => !allowedInterests.includes(interest)
+      (interest) => !allowedInterests.includes(interest),
     );
 
     if (invalidInterest) {
@@ -169,10 +170,7 @@ export const loginUser = async (req, res) => {
       });
     }
 
-    const isPasswordValid = await bcrypt.compare(
-      password,
-      user.password
-    );
+    const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -190,16 +188,10 @@ export const loginUser = async (req, res) => {
       process.env.JWT_SECRET,
       {
         expiresIn: process.env.JWT_EXPIRES_IN || "7d",
-      }
+      },
     );
 
-    res.cookie("circleup_token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: "/",
-    });
+    res.cookie("circleup_token", token, authCookieOptions);
 
     return res.status(200).json({
       success: true,
@@ -228,7 +220,6 @@ export const loginUser = async (req, res) => {
 // =====================================
 //  Google LOGIN USER
 // =====================================
-
 
 export const googleAuth = async (req, res) => {
   try {
@@ -303,17 +294,11 @@ export const googleAuth = async (req, res) => {
       process.env.JWT_SECRET,
       {
         expiresIn: process.env.JWT_EXPIRES_IN || "7d",
-      }
+      },
     );
 
     // Set authentication cookie
-    res.cookie("circleup_token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: "/",
-    });
+    res.cookie("circleup_token", token, authCookieOptions);
 
     return res.status(200).json({
       success: true,
@@ -338,8 +323,6 @@ export const googleAuth = async (req, res) => {
     });
   }
 };
-
-
 
 // =====================================
 // GET CURRENT LOGGED-IN USER
@@ -501,10 +484,7 @@ export const resetPassword = async (req, res) => {
     }
 
     // Hash the token received from the reset link.
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(token)
-      .digest("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
 
     // Find a matching, unexpired reset token.
     const user = await User.findOne({
@@ -522,6 +502,9 @@ export const resetPassword = async (req, res) => {
     // Hash the new password.
     const salt = await bcrypt.genSalt(12);
     user.password = await bcrypt.hash(password, salt);
+
+    // Record password change to invalidate older JWT sessions.
+    user.passwordChangedAt = new Date();
 
     // Invalidate the reset token after successful use.
     user.resetPasswordTokenHash = undefined;
@@ -549,12 +532,7 @@ export const resetPassword = async (req, res) => {
 
 export const logoutUser = async (req, res) => {
   try {
-    res.clearCookie("circleup_token", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-    });
+    res.clearCookie("circleup_token", clearAuthCookieOptions);
 
     return res.status(200).json({
       success: true,

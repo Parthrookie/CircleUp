@@ -16,7 +16,78 @@ const allowedVideoTypes = [
   "video/quicktime",
 ];
 
-const storage = multer.memoryStorage();
+const getMaxFileSize = (mimetype) => {
+  if (allowedImageTypes.includes(mimetype)) {
+    return MAX_IMAGE_SIZE;
+  }
+
+  if (allowedVideoTypes.includes(mimetype)) {
+    return MAX_VIDEO_SIZE;
+  }
+
+  return 0;
+};
+
+// Custom memory storage with per-file size limits.
+const storage = {
+  _handleFile(req, file, cb) {
+    const maxSize = getMaxFileSize(file.mimetype);
+
+    if (!maxSize) {
+      return cb(new Error("Unsupported media format."));
+    }
+
+    const chunks = [];
+    let size = 0;
+    let failed = false;
+
+    file.stream.on("data", (chunk) => {
+      if (failed) return;
+
+      size += chunk.length;
+
+      if (size > maxSize) {
+        failed = true;
+        chunks.length = 0;
+
+        const error = new Error(
+          allowedImageTypes.includes(file.mimetype)
+            ? "Image exceeds the 5 MB limit."
+            : "Video exceeds the 100 MB limit."
+        );
+
+        error.statusCode = 413;
+
+        cb(error);
+        file.stream.resume();
+        return;
+      }
+
+      chunks.push(chunk);
+    });
+
+    file.stream.on("error", (error) => {
+      if (failed) return;
+
+      failed = true;
+      cb(error);
+    });
+
+    file.stream.on("end", () => {
+      if (failed) return;
+
+      cb(null, {
+        buffer: Buffer.concat(chunks),
+        size,
+      });
+    });
+  },
+
+  _removeFile(req, file, cb) {
+    delete file.buffer;
+    cb(null);
+  },
+};
 
 const fileFilter = (req, file, cb) => {
   if (
@@ -26,10 +97,10 @@ const fileFilter = (req, file, cb) => {
     return cb(null, true);
   }
 
-const error = new Error("Unsupported media format.");
-error.statusCode = 415;
+  const error = new Error("Unsupported media format.");
+  error.statusCode = 415;
 
-return cb(error, false);
+  return cb(error);
 };
 
 const upload = multer({
@@ -76,9 +147,9 @@ export const validatePostMedia = (req, res, next) => {
     }
 
     if (images.some((file) => file.size > MAX_IMAGE_SIZE)) {
-      return res.status(400).json({
+      return res.status(413).json({
         success: false,
-        message: "Each image must be smaller than 5 MB.",
+        message: "Each image must be 5 MB or smaller.",
       });
     }
 

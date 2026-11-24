@@ -1,5 +1,21 @@
 import { v2 as cloudinary } from "cloudinary";
 
+const requiredCloudinaryEnv = [
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
+];
+
+const missingCloudinaryEnv = requiredCloudinaryEnv.filter(
+  (key) => !process.env[key],
+);
+
+if (missingCloudinaryEnv.length > 0) {
+  throw new Error(
+    `Missing Cloudinary configuration: ${missingCloudinaryEnv.join(", ")}`,
+  );
+}
+
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
