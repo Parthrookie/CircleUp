@@ -1,0 +1,2 @@
+export const inputClass =
+  "w-full rounded-xl border border-border bg-app-bg px-4 py-3 text-sm text-text outline-none transition-all duration-200 placeholder:text-muted/70 focus:border-primary focus:ring-4 focus:ring-primary/10";

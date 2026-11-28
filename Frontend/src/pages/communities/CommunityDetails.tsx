@@ -214,13 +214,9 @@ function CommunityDetailsContent({
     },
   });
 
-
-  
   // --------------------------------------------------
   // Refresh Community
   // --------------------------------------------------
-
-  
 
   const refreshCommunity = async () => {
     if (!communityId) return;
@@ -233,23 +229,21 @@ function CommunityDetailsContent({
     }
   };
 
-// --------------------------------------------------
-// Community Membership Handler
-// --------------------------------------------------
+  // --------------------------------------------------
+  // Community Membership Handler
+  // --------------------------------------------------
 
-const {
-  handleCommunityMembership,
-  isProcessingMembership,
-} = useCommunityMembership({
-  community,
-  joined,
-  isPrivate,
-  existingRequest,
-  refreshCommunity,
-  onCommunityUpdated: setCommunity,
-  onSuccess: setSuccessMessage,
-  onError: setActionError,
-});
+  const { handleCommunityMembership, isProcessingMembership } =
+    useCommunityMembership({
+      community,
+      joined,
+      isPrivate,
+      existingRequest,
+      refreshCommunity,
+      onCommunityUpdated: setCommunity,
+      onSuccess: setSuccessMessage,
+      onError: setActionError,
+    });
 
   // --------------------------------------------------
   // Create Post
@@ -476,10 +470,6 @@ const {
           {/* ==========================================
               COMMUNITY SIDEBAR
           ========================================== */}
-
-          {/* ==========================================
-    COMMUNITY SIDEBAR
-========================================== */}
 
           <CommunitySidebar
             community={community}

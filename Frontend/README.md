@@ -1,75 +1,201 @@
-# React + TypeScript + Vite
+# CircleUp
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+**CircleUp** is a full-stack social community platform that helps people connect through shared interests. Users can discover and join communities, create posts, participate in discussions, interact with other members, and build meaningful connections.
 
-Currently, two official plugins are available:
+The project is built with the **MERN stack** and integrates authentication, media storage, and real-time features.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+### Authentication & User Profiles
+- User registration and login
+- Google authentication
+- JWT-based authentication using HTTP-only cookies
+- Protected routes and role-based access control
+- Profile management, including bio, interests, avatar, and cover image
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Communities
+- Create and discover communities
+- Join and leave communities
+- Support for public and private communities
+- Private-community join requests and owner moderation
+- View community details and member activity
 
-## Expanding the ESLint configuration
+### Posts & Feed
+- Create, edit, and delete posts
+- Support for text posts, polls, image posts, and video posts
+- Upload multiple images in a single post
+- Like, save, and share posts
+- Feed categories: For You, Following, Trending, and Discover
+- Paginated feed APIs with MongoDB aggregation and engagement-based ranking
+- Link previews and spoiler support
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Comments & Discussions
+- Add, edit, and delete comments
+- Reply to comments
+- Like comments
+- Interact with discussions within communities
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### Media Handling
+- Image and video uploads through Cloudinary
+- Image and video previews
+- Media metadata and video thumbnails
+- Full-page media viewing experience
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Technology Stack
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Category | Technologies |
+|---|---|
+| Frontend | React, TypeScript, Vite |
+| Styling | Tailwind CSS |
+| Routing | React Router |
+| UI & Animation | Lucide React, Framer Motion |
+| State Management | React Context API |
+| Backend | Node.js, Express.js |
+| Database | MongoDB, Mongoose |
+| Authentication | JWT, Google OAuth |
+| Media Storage | Cloudinary |
+| File Uploads | Multer |
+| Real-time Communication | Socket.IO |
+| API Communication | REST APIs |
 
+## Project Structure
+
+The repository is organized into frontend and backend applications:
+
+```text
+CircleUp/
+├── Backend/
+│   ├── config/
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   ├── services/
+│   └── server.js
+│
+├── Frontend/
+│   ├── public/
+│   └── src/
+│       ├── components/
+│       ├── context/
+│       ├── hooks/
+│       ├── pages/
+│       ├── services/
+│       └── types/
+│
+└── README.md
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+*The folder names above describe the main application areas; your actual repository may contain additional folders or use slightly different names.*
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Getting Started
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### Prerequisites
 
+Make sure you have the following installed:
+
+- Node.js
+- npm
+- MongoDB database (local MongoDB or MongoDB Atlas)
+- Cloudinary account for media uploads
+- Google OAuth credentials if Google sign-in is enabled
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Parthrookie/CircleUp.git
+cd CircleUp
 ```
+
+### 2. Set Up the Backend
+
+```bash
+cd Backend
+npm install
+```
+
+Create a `.env` file in the `Backend` directory and add the environment variables required by your backend configuration.
+
+Typical configuration values may include:
+
+```env
+PORT=5000
+MONGODB_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret
+CLIENT_URL=http://localhost:5173
+
+CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
+CLOUDINARY_API_KEY=your_cloudinary_api_key
+CLOUDINARY_API_SECRET=your_cloudinary_api_secret
+
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+```
+
+Use the exact variable names expected by your backend source code. Do not commit your `.env` file or expose secret credentials.
+
+Start the backend:
+
+```bash
+npm run dev
+```
+
+If your project does not define a `dev` script, use the start command configured in `Backend/package.json` (the server can also be started with `node server.js`).
+
+### 3. Set Up the Frontend
+
+Open a new terminal:
+
+```bash
+cd Frontend
+npm install
+```
+
+Create a `.env` file in the frontend directory:
+
+```env
+VITE_API_URL=http://localhost:5000/api
+```
+
+Set the URL to match the API base URL configured by your backend.
+
+Start the frontend:
+
+```bash
+npm run dev
+```
+
+Open the local URL printed by Vite in your terminal, usually:
+
+```text
+http://localhost:5173
+```
+
+## API & Configuration Notes
+
+- The frontend communicates with the backend through REST APIs.
+- Authenticated requests use credentials so the browser can send the HTTP-only authentication cookie.
+- Configure CORS on the backend to allow the frontend origin and credentials.
+- Configure MongoDB and Cloudinary credentials before testing database or media features.
+- Keep API keys, OAuth secrets, and JWT secrets in environment variables.
+
+## Future Improvements
+
+Potential areas for continued development include:
+
+- Notifications and activity updates
+- Further feed personalization
+- Improved search and discovery
+- Additional testing and performance optimization
+- Deployment and production monitoring
+
+## Author
+
+**Parth Rane**
+
+- GitHub: [Parthrookie](https://github.com/Parthrookie)
+- LinkedIn: [Parth Rane](https://www.linkedin.com/in/parth-rane-b984263a8/)
+
+## License
+
+This project is currently available for learning and portfolio purposes.
