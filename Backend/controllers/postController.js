@@ -183,7 +183,7 @@ export const createPost = async (req, res) => {
     }
 
     // Media uploads will be connected through upload middleware.
-    const media = req.uploadedMedia || [];
+    const media = req.body.media || [];
 
     // Values are normalized by normalizePostBody (JSON and multipart).
     const post = await Post.create({
@@ -706,9 +706,10 @@ export const updatePost = async (req, res) => {
     const oldMedia = [...post.media];
 
     // Replace existing media only when new files are uploaded.
-    if (req.uploadedMedia?.length > 0) {
+    // Replace existing media only when new media is provided.
+    if (Array.isArray(body.media) && body.media.length > 0) {
       newMediaUploaded = true;
-      post.media = req.uploadedMedia;
+      post.media = body.media;
     }
 
     // Save the updated post.
@@ -1170,7 +1171,7 @@ export const getSavedPosts = async (req, res) => {
           path: "community",
           select: "name slug icon color",
         },
-      ]
+      ],
     );
 
     // Count comments for all current-page posts in one query.
@@ -1198,28 +1199,23 @@ export const getSavedPosts = async (req, res) => {
       ]);
 
       commentCountMap = new Map(
-        commentResults.map((item) => [
-          String(item._id),
-          item.count,
-        ])
+        commentResults.map((item) => [String(item._id), item.count]),
       );
     }
 
     // Format saved posts.
-const posts = populatedPosts.map((post, index) => {
-  const postObject =
-    typeof post.toObject === "function"
-      ? post.toObject()
-      : post;
+    const posts = populatedPosts.map((post, index) => {
+      const postObject =
+        typeof post.toObject === "function" ? post.toObject() : post;
 
-  return {
-    ...postObject,
-    poll: formatPollResults(postObject.poll, userId),
-    commentCount: commentCountMap.get(String(postObject._id)) || 0,
-    isBookmarked: true,
-    bookmarkedAt: bookmarks[index].createdAt,
-  };
-});
+      return {
+        ...postObject,
+        poll: formatPollResults(postObject.poll, userId),
+        commentCount: commentCountMap.get(String(postObject._id)) || 0,
+        isBookmarked: true,
+        bookmarkedAt: bookmarks[index].createdAt,
+      };
+    });
 
     return res.status(200).json({
       success: true,

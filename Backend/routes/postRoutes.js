@@ -17,14 +17,6 @@ removeSavedPost,
 
 import { protect } from "../middleware/authMiddleware.js";
 
-import {
-  uploadPostMedia,
-  validatePostMedia,
-} from "../middleware/postUploadMiddleware.js";
-
-import {
-  uploadPostMediaToCloudinary,
-} from "../middleware/postCloudinaryMiddleware.js";
 
 import { normalizePostBody } from "../middleware/normalizePostBody.js";
 
@@ -34,6 +26,12 @@ import {
 } from "../middleware/postAuthorizationMiddleware.js";
 
 import { withMediaCleanup } from "../utils/mediaCleanup.js";
+
+import {
+  generatePostUploadSignature,
+} from "../controllers/postUploadController.js";
+
+import { verifyPostMedia } from "../middleware/verifyPostMedia.js";
 
 
 
@@ -46,17 +44,21 @@ const router = express.Router();
 
 router.use(protect);
 
+// Generate secure Cloudinary upload signatures.
+router.post(
+  "/upload-signature",
+  generatePostUploadSignature
+);
+
 // Create a post with optional media.
 // Order matters: parse -> validate -> authorize -> upload -> save.
 // Authorization runs BEFORE the Cloudinary upload so rejected requests
 // never store files.
 router.post(
   "/",
-  uploadPostMedia,
-  validatePostMedia,
   normalizePostBody,
   authorizePostCreate,
-  uploadPostMediaToCloudinary,
+  verifyPostMedia,
   withMediaCleanup(createPost)
 );
 
@@ -77,11 +79,9 @@ router.get("/:id", getPostById);
 // Edit a post
 router.put(
   "/:id",
-  authorizePostUpdate,
-  uploadPostMedia,
-  validatePostMedia,
   normalizePostBody,
-  uploadPostMediaToCloudinary,
+  authorizePostUpdate,
+  verifyPostMedia,
   withMediaCleanup(updatePost)
 );
 

@@ -1,6 +1,8 @@
 
 import { apiRequest } from './api'
 
+import { uploadPostMedia } from "./cloudinaryService";
+
 import type {
   ApiPost,
   PostType,
@@ -140,14 +142,28 @@ function getRequestOptions(
 
 // Create post
 export async function createPost(
-  input: CreatePostInput,
+  input: CreatePostInput
 ): Promise<PostResponse> {
-  const body = createPostBody(input)
+  const { media = [], ...postData } = input;
 
-  return apiRequest<PostResponse>(
-    '/posts',
-    getRequestOptions('POST', body),
-  )
+  // Upload selected files directly to Cloudinary.
+  const uploadedMedia = await Promise.all(
+    media.map((file) => uploadPostMedia(file))
+  );
+
+  // Send post data and uploaded media details to our backend.
+  const body = JSON.stringify({
+    ...postData,
+    media: uploadedMedia,
+  });
+
+  return apiRequest<PostResponse>("/posts", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body,
+  });
 }
 
 // Get community posts
@@ -205,14 +221,29 @@ export async function getPostById(
 // Update post
 export async function updatePost(
   postId: string,
-  input: UpdatePostInput,
+  input: UpdatePostInput
 ): Promise<PostResponse> {
-  const body = createPostBody(input)
+  const { media = [], ...postData } = input;
 
-  return apiRequest<PostResponse>(
-    `/posts/${postId}`,
-    getRequestOptions('PUT', body),
-  )
+  // Upload replacement media directly to Cloudinary.
+  const uploadedMedia = await Promise.all(
+    media.map((file) => uploadPostMedia(file))
+  );
+
+  const body = JSON.stringify({
+    ...postData,
+    ...(uploadedMedia.length > 0 && {
+      media: uploadedMedia,
+    }),
+  });
+
+  return apiRequest<PostResponse>(`/posts/${postId}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body,
+  });
 }
 
 // Delete post

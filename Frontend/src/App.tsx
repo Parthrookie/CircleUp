@@ -174,7 +174,7 @@ function Home() {
           </div>
 
           {/* Right Sidebar */}
-          <aside className="space-y-8">
+         <aside className="space-y-8 lg:sticky lg:top-24 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {/* Joined Communities */}
             <section className="rounded-2xl border border-border bg-surface p-5">
               <div className="flex items-center justify-between">

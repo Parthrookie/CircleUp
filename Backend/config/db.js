@@ -1,26 +1,44 @@
 import mongoose from "mongoose";
-import { setServers } from "node:dns";
+import dns from "node:dns";
+
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
+let cached = global.mongoose;
+
+if (!cached) {
+  cached = global.mongoose = {
+    conn: null,
+    promise: null,
+  };
+}
 
 const connectDB = async () => {
   try {
-    // Use alternative DNS servers for MongoDB Atlas SRV resolution
-    setServers(["8.8.8.8", "1.1.1.1"]);
+    if (cached.conn) {
+      return cached.conn;
+    }
 
-    const mongoURI = process.env.MONGODB_URI;
-
-    if (!mongoURI) {
+    if (!process.env.MONGODB_URI) {
       throw new Error("MONGODB_URI is missing in environment variables");
     }
 
-    const connection = await mongoose.connect(mongoURI, {
-      dbName: "circleUpDB",
-      serverSelectionTimeoutMS: 10000,
-    });
+    if (!cached.promise) {
+      cached.promise = mongoose.connect(process.env.MONGODB_URI, {
+        dbName: "circleUpDB",
+        serverSelectionTimeoutMS: 10000,
+      });
+    }
 
-    console.log(`MongoDB Connected: ${connection.connection.host}`);
-    console.log(`Database: ${connection.connection.name}`);
+    cached.conn = await cached.promise;
 
+    console.log(`MongoDB Connected: ${cached.conn.connection.host}`);
+    console.log(`Database: ${cached.conn.connection.name}`);
+
+    return cached.conn;
   } catch (error) {
+    cached.promise = null;
+    cached.conn = null;
+
     console.error("MongoDB Connection Failed:", error.message);
     throw error;
   }
