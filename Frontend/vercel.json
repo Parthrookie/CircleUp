@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://circleup-backend.vercel.app/api/$1"
+    }
+  ]
+}
