@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Users, AlertTriangle } from "lucide-react";
+import { Users } from "lucide-react";
 
 import type { CommunityJoinRequest } from "../../../types/community";
 

@@ -5,13 +5,8 @@ import {
   CalendarDays,
   ShieldCheck,
   MessageCircle,
-  Lock,
-  Send,
-  CheckCircle2,
-  Globe2,
-  Plus,
-  Settings,
-  ChevronDown,
+  Lock, Globe2, Settings,
+  ChevronDown
 } from "lucide-react";
 
 import type { Community } from "../../types/community";

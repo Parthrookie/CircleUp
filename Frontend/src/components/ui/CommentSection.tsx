@@ -1,12 +1,10 @@
 import { useMemo, useState, type FormEvent } from "react";
 import {
   Send,
-  MessageCircle,
-  CornerDownRight,
-  Heart,
+  MessageCircle, Heart,
   Pencil,
   Trash2,
-  X,
+  X
 } from "lucide-react";
 
 import type { ApiComment } from "../../types/comment";
