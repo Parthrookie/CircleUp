@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 
-import { MessageSquare, Plus, RefreshCw } from "lucide-react";
+import { MessageSquare, Plus, RefreshCw, Trash2, X } from "lucide-react";
 
 import type { ApiPost } from "../../../types/post";
 import type { ApiComment } from "../../../types/comment";
@@ -28,6 +28,7 @@ function UserPostCard({
 }) {
   const [postData, setPostData] = useState(post);
   const [comments, setComments] = useState<ApiComment[]>([]);
+
 
   // Sync post data when updated
   useEffect(() => {
@@ -120,6 +121,8 @@ function PostTab({ onTotalChange }: PostTabProps) {
   const [error, setError] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+const [pendingDeletePostId, setPendingDeletePostId] = useState<string | null>(null);
 
   // Load profile posts
   const loadPosts = async () => {
@@ -182,41 +185,49 @@ function PostTab({ onTotalChange }: PostTabProps) {
 
   // Delete profile post
   const handleDeletePost = async (postId: string) => {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this post? This action cannot be undone.",
+  setPendingDeletePostId(postId);
+  setShowDeleteModal(true);
+};
+
+const confirmDeletePost = async () => {
+  if (!pendingDeletePostId) return;
+
+  const postId = pendingDeletePostId;
+
+  try {
+    setDeletingPostId(postId);
+    setDeleteError("");
+    setShowDeleteModal(false);
+
+    await deletePost(postId);
+
+    setPosts((previous) =>
+      previous.filter((post) => post._id !== postId),
     );
 
-    if (!confirmed) return;
+    setTotal((previous) => {
+      const updatedTotal = Math.max(0, previous - 1);
+      onTotalChange(updatedTotal);
+      return updatedTotal;
+    });
+  } catch (error) {
+    console.error("Unable to delete post:", error);
 
-    try {
-      setDeletingPostId(postId);
-      setDeleteError("");
+    setDeleteError(
+      error instanceof Error
+        ? error.message
+        : "Unable to delete this post. Please try again.",
+    );
+  } finally {
+    setDeletingPostId(null);
+    setPendingDeletePostId(null);
+  }
+};
 
-      await deletePost(postId);
-
-      // Remove deleted post immediately
-      setPosts((previous) =>
-        previous.filter((post) => post._id !== postId),
-      );
-
-      // Update post count
-      setTotal((previous) => {
-        const updatedTotal = Math.max(0, previous - 1);
-        onTotalChange(updatedTotal);
-        return updatedTotal;
-      });
-    } catch (error) {
-      console.error("Unable to delete post:", error);
-
-      setDeleteError(
-        error instanceof Error
-          ? error.message
-          : "Unable to delete this post. Please try again.",
-      );
-    } finally {
-      setDeletingPostId(null);
-    }
-  };
+const closeDeleteModal = () => {
+  setShowDeleteModal(false);
+  setPendingDeletePostId(null);
+};
 
   return (
     <div className="space-y-5">
@@ -305,7 +316,73 @@ function PostTab({ onTotalChange }: PostTabProps) {
             Explore Communities
           </Link>
         </div>
+
+        
       )}
+{/* Delete Confirmation Modal */}
+<AnimatePresence>
+  {showDeleteModal && (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      onClick={closeDeleteModal}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 15 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 15 }}
+        transition={{ duration: 0.2 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-3xl border border-border bg-surface p-6 shadow-2xl"
+      >
+        <div className="mb-5 flex items-center justify-between">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 text-red-500">
+            <Trash2 size={26} />
+          </div>
+
+          <button
+            type="button"
+           onClick={closeDeleteModal}
+            className="rounded-xl p-2 text-muted transition hover:bg-app-bg hover:text-text"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <h3 className="text-xl font-bold text-text">
+          Delete this post?
+        </h3>
+
+        <p className="mt-2 text-sm leading-6 text-muted">
+          Are you sure you want to delete this post? This action cannot be
+          undone.
+        </p>
+
+        <div className="mt-7 flex gap-3">
+          <button
+            type="button"
+            onClick={closeDeleteModal}
+            className="flex-1 rounded-xl border border-border bg-app-bg px-4 py-3 text-sm font-semibold text-text transition hover:bg-border"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            onClick={confirmDeletePost}
+            disabled={deletingPostId !== null}
+            className="flex-1 rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-600 disabled:opacity-50"
+          >
+            Delete Post
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
+  )}
+</AnimatePresence>
+      
     </div>
   );
 }

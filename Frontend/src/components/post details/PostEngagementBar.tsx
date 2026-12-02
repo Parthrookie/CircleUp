@@ -7,6 +7,8 @@ import {
   Bookmark,
 } from "lucide-react";
 
+import { toast } from "sonner";
+
 interface PostEngagementBarProps {
   isLiked: boolean;
   likeCount: number;
@@ -59,7 +61,7 @@ function PostEngagementBar({
         copyTimeoutRef.current = null;
       }, 2000);
     } catch {
-      alert("Unable to copy the link. Please copy it manually.");
+      toast.error("Unable to copy the link. Please copy it manually.");
     }
   };
 

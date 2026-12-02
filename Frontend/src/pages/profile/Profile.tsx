@@ -23,6 +23,8 @@ import CommunityTab from "../../components/profile/ProfileTabs/CommunityTab";
 
 import EditProfileModal from "../../components/profile/EditProfileModal";
 
+import { toast } from "sonner";
+
 const API_URL = import.meta.env.VITE_API_URL;
 
 type ProfileData = ProfileHeaderData;
@@ -230,12 +232,12 @@ function Profile() {
     const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 
     if (!allowedTypes.includes(file.type)) {
-      alert("Only JPEG, PNG and WebP images are allowed.");
+      toast.error("Only JPEG, PNG and WebP images are allowed.");
       return;
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("Please select an image smaller than 2 MB.");
+      toast.error("Please select an image smaller than 2 MB.");
       return;
     }
 
@@ -300,13 +302,13 @@ function Profile() {
 
       window.dispatchEvent(new Event("circleUpProfileUpdated"));
 
-      alert(
-        imageType === "avatar"
-          ? "Profile picture updated successfully!"
-          : "Cover image updated successfully!",
-      );
+      toast.success(
+  imageType === "avatar"
+    ? "Profile picture updated successfully!"
+    : "Cover image updated successfully!",
+);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Unable to upload image.");
+      toast.error(error instanceof Error ? error.message : "Unable to upload image.");
     } finally {
       setImageAction(null);
     }
@@ -340,13 +342,13 @@ function Profile() {
 
       window.dispatchEvent(new Event("circleUpProfileUpdated"));
 
-      alert(
-        imageType === "avatar"
-          ? "Profile picture removed successfully!"
-          : "Cover image removed successfully!",
-      );
+     toast.success(
+  imageType === "avatar"
+    ? "Profile picture removed successfully!"
+    : "Cover image removed successfully!",
+);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Unable to remove image.");
+      toast.error(error instanceof Error ? error.message : "Unable to remove image.");
     } finally {
       setImageAction(null);
     }

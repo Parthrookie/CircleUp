@@ -16,6 +16,8 @@ import {
   addActivity,
 } from "../../utils/activity";
 
+import { toast } from "sonner";
+
 interface UsePostCommentsOptions {
   getPost: (postId: string) => ApiPost | undefined;
 
@@ -71,11 +73,11 @@ export function usePostComments({
     } catch (error) {
       console.error("Unable to add comment:", error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to add comment. Please try again.",
-      );
+      toast.error(
+  error instanceof Error
+    ? error.message
+    : "Unable to add comment. Please try again.",
+);
     }
   };
 
@@ -98,11 +100,11 @@ export function usePostComments({
     } catch (error) {
       console.error("Unable to edit comment:", error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to edit comment.",
-      );
+     toast.error(
+  error instanceof Error
+    ? error.message
+    : "Unable to edit comment.",
+);
     }
   };
 
@@ -125,11 +127,11 @@ export function usePostComments({
     } catch (error) {
       console.error("Unable to delete comment:", error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to delete comment.",
-      );
+      toast.error(
+  error instanceof Error
+    ? error.message
+    : "Unable to delete comment.",
+);
     }
   };
 
@@ -173,11 +175,11 @@ export function usePostComments({
     } catch (error) {
       console.error("Unable to update comment like:", error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to update comment like.",
-      );
+     toast.error(
+  error instanceof Error
+    ? error.message
+    : "Unable to update comment like.",
+);
     }
   };
 

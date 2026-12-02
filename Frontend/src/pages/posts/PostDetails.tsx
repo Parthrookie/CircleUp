@@ -28,6 +28,8 @@ import PostLinkPreview from "../../components/post details/PostLinkPreview";
 import PostEngagementBar from "../../components/post details/PostEngagementBar";
 import PostDetailsComments from "../../components/post details/PostDetailsComments";
 
+import { toast } from "sonner";
+
 function PostDetails() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -216,11 +218,11 @@ function PostDetails() {
 
       console.error("Unable to update post like:", likeError);
 
-      alert(
-        likeError instanceof Error
-          ? likeError.message
-          : "Unable to update like. Please try again.",
-      );
+     toast.error(
+  likeError instanceof Error
+    ? likeError.message
+    : "Unable to update like. Please try again.",
+);
     } finally {
       setIsLiking(false);
     }

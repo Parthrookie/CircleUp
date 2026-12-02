@@ -26,6 +26,8 @@ import usePostBookmark from "../../hooks/Post/usePostBookmark";
 
 import { addActivity, removeLikeActivity } from "../../utils/activity";
 
+import { toast } from "sonner";
+
 function PostMediaViewer() {
   const { id, index } = useParams();
   const navigate = useNavigate();
@@ -309,11 +311,11 @@ function PostMediaViewer() {
 
       console.error("Unable to update like:", likeError);
 
-      alert(
-        likeError instanceof Error
-          ? likeError.message
-          : "Unable to update like. Please try again.",
-      );
+      toast.error(
+  likeError instanceof Error
+    ? likeError.message
+    : "Unable to update like. Please try again.",
+);
     } finally {
       setIsLiking(false);
     }
@@ -338,7 +340,7 @@ function PostMediaViewer() {
         setIsCopied(false);
       }, 2000);
     } catch {
-      alert("Unable to copy the link. Please copy it manually.");
+    toast.error("Unable to copy the link. Please copy it manually.");
     }
   };
 

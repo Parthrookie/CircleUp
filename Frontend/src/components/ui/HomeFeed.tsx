@@ -14,6 +14,7 @@ import PostCard from "./PostCard";
 
 import type { ApiPost } from "../../types/post";
 import type { ApiComment } from "../../types/comment";
+import { toast } from "sonner";
 
 import {
   getFeedPosts,
@@ -150,11 +151,11 @@ const response = await getFeedPosts(
 
       console.error("Unable to load feed:", error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to load feed. Please try again.",
-      );
+     toast.error(
+  error instanceof Error
+    ? error.message
+    : "Unable to load feed. Please try again.",
+);
     } finally {
       if (requestId === requestIdRef.current) {
         setIsLoading(false);

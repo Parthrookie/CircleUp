@@ -34,6 +34,8 @@ import {
 import { addActivity, removeLikeActivity } from "../../utils/activity";
 import usePostBookmark from "../../hooks/Post/usePostBookmark";
 
+import { toast } from "sonner";
+
 interface PostCardProps {
   post: ApiPost;
   onDelete?: (postId: string) => void;
@@ -185,11 +187,11 @@ function PostCard({
 
       console.error("Unable to update post like:", error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to update like. Please try again.",
-      );
+      toast.error(
+  error instanceof Error
+    ? error.message
+    : "Unable to update like. Please try again.",
+);
     } finally {
       setIsLiking(false);
     }
@@ -208,7 +210,7 @@ function PostCard({
         setIsCopied(false);
       }, 2000);
     } catch {
-      alert("Unable to copy the link. Please copy it manually.");
+     toast.error("Unable to copy the link. Please copy it manually.");
     }
   };
 

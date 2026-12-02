@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 
+
 const API_URL = import.meta.env.VITE_API_URL
 
 function ResetPassword() {

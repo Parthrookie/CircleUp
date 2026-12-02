@@ -1,0 +1,54 @@
+/* Main Toast */
+.circleup-toast {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 18px !important;
+  padding: 16px !important;
+  min-height: 64px !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08) !important;
+  font-family: "Inter", sans-serif !important;
+  gap: 12px !important;
+}
+
+/* Success */
+.circleup-toast[data-type="success"] {
+  border-left: 4px solid #22c55e !important;
+}
+
+/* Error */
+.circleup-toast[data-type="error"] {
+  border-left: 4px solid #ef4444 !important;
+}
+
+/* Warning */
+.circleup-toast[data-type="warning"] {
+  border-left: 4px solid #f59e0b !important;
+}
+
+/* Info */
+.circleup-toast[data-type="info"] {
+  border-left: 4px solid var(--primary) !important;
+}
+
+/* Toast Title */
+.circleup-toast-title {
+  color: var(--text) !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.2px;
+}
+
+/* Toast Description */
+.circleup-toast-description {
+  color: var(--muted) !important;
+  font-size: 12px !important;
+}
+
+/* Close Button */
+.circleup-toast-close {
+  background: var(--app-bg) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--muted) !important;
+  border-radius: 50% !important;
+}

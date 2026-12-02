@@ -14,7 +14,12 @@ import CommunityManagement from "../../components/communityDetails/CommunityMana
 
 import type { Community } from "../../types/community";
 
-import { ArrowLeft, X, CheckCircle2 } from "lucide-react";
+import {
+  ArrowLeft,
+  X,
+  CheckCircle2,
+  Trash2,
+} from "lucide-react";
 
 import { getCommunityById } from "../../services/communityService";
 
@@ -22,6 +27,8 @@ import {
   type CreatePostInput,
   type UpdatePostInput,
 } from "../../services/postService";
+
+import { AnimatePresence, motion } from "framer-motion";
 
 import { usePostComments } from "../../hooks/Comment/usePostComments";
 
@@ -157,6 +164,9 @@ function CommunityDetailsContent({
 
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
 
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+const [pendingDeletePostId, setPendingDeletePostId] = useState<string | null>(null);
+
   const {
     handleAddComment,
     handleEditComment,
@@ -235,13 +245,30 @@ function CommunityDetailsContent({
   // Delete Post
   // --------------------------------------------------
 
-  const handleDeletePost = async (postId: string) => {
-    try {
-      await deletePost(postId);
-    } catch (error) {
-      console.error("Unable to delete post:", error);
-    }
-  };
+  const handleDeletePost = (postId: string) => {
+  setPendingDeletePostId(postId);
+  setShowDeleteModal(true);
+};
+
+const confirmDeletePost = async () => {
+  if (!pendingDeletePostId) return;
+
+  const postId = pendingDeletePostId;
+
+  try {
+    setShowDeleteModal(false);
+    await deletePost(postId);
+  } catch (error) {
+    console.error("Unable to delete post:", error);
+  } finally {
+    setPendingDeletePostId(null);
+  }
+};
+
+const closeDeleteModal = () => {
+  setShowDeleteModal(false);
+  setPendingDeletePostId(null);
+};
 
   // --------------------------------------------------
   // Edit Post
@@ -471,6 +498,68 @@ function CommunityDetailsContent({
           />
         </div>
       </main>
+      {/* Delete Confirmation Modal */}
+<AnimatePresence>
+  {showDeleteModal && (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      onClick={closeDeleteModal}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 15 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 15 }}
+        transition={{ duration: 0.2 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-3xl border border-border bg-surface p-6 shadow-2xl"
+      >
+        <div className="mb-5 flex items-center justify-between">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 text-red-500">
+            <Trash2 size={26} />
+          </div>
+
+          <button
+            type="button"
+            onClick={closeDeleteModal}
+            className="rounded-xl p-2 text-muted transition hover:bg-app-bg hover:text-text"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <h3 className="text-xl font-bold text-text">
+          Delete this post?
+        </h3>
+
+        <p className="mt-2 text-sm leading-6 text-muted">
+          Are you sure you want to delete this post? This action cannot be
+          undone.
+        </p>
+
+        <div className="mt-7 flex gap-3">
+          <button
+            type="button"
+            onClick={closeDeleteModal}
+            className="flex-1 rounded-xl border border-border bg-app-bg px-4 py-3 text-sm font-semibold text-text transition hover:bg-border"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            onClick={confirmDeletePost}
+            className="flex-1 rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-600"
+          >
+            Delete Post
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
+  )}
+</AnimatePresence>
     </div>
   );
 }

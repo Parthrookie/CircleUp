@@ -5,6 +5,7 @@ import {
   savePost,
   removeSavedPost,
 } from "../../services/postService";
+import { toast } from "sonner";
 
 function usePostBookmark(
   postId: string,
@@ -47,11 +48,11 @@ function usePostBookmark(
 
       console.error("Unable to update bookmark:", error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to update bookmark. Please try again.",
-      );
+     toast.error(
+  error instanceof Error
+    ? error.message
+    : "Unable to update bookmark. Please try again.",
+);
     } finally {
       setIsSaving(false);
     }

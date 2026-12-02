@@ -4,6 +4,8 @@ import { Sparkles, X, Check, Heart, Plus, Save } from "lucide-react";
 
 import type { ProfileHeaderData } from "./ProfileHeader";
 import { availableInterests } from "./LeftCard/Interests";
+import { toast } from "sonner";
+
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -122,11 +124,11 @@ function EditProfileModal({
 
       onClose();
 
-      alert("Profile updated successfully!");
+      toast.success("Profile updated successfully!");
     } catch (error) {
-      alert(
-        error instanceof Error ? error.message : "Unable to update profile.",
-      );
+    toast.error(
+  error instanceof Error ? error.message : "Unable to update profile.",
+);
     } finally {
       setIsSaving(false);
     }
