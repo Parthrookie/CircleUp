@@ -1,69 +1,91 @@
-# CircleUp
+# CircleUp – Community-Based Social Networking Platform
 
-**CircleUp** is a full-stack social community platform that helps people connect through shared interests. Users can discover and join communities, create posts, participate in discussions, interact with other members, and build meaningful connections.
+**CircleUp** is a full-stack social networking platform designed to bring people together through shared interests and communities. It provides an interactive space where users can discover communities, participate in discussions, share content, and build meaningful connections.
 
-The project is built with the **MERN stack** and integrates authentication, media storage, and real-time features.
+Built using the **MERN stack**, CircleUp combines modern frontend technologies with a RESTful backend architecture, secure authentication, and cloud-based media storage.
 
-## Features
+The project is currently in its **Phase 1 release**, establishing the core platform and its essential social networking features. Further development and new capabilities are planned as the project evolves.
 
-### Authentication & User Profiles
-- User registration and login
-- Google authentication
-- JWT-based authentication using HTTP-only cookies
-- Protected routes and role-based access control
-- Profile management, including bio, interests, avatar, and cover image
+## 🌐 Live Application
 
-### Communities
-- Create and discover communities
-- Join and leave communities
-- Support for public and private communities
-- Private-community join requests and owner moderation
-- View community details and member activity
+**[Visit CircleUp](https://circle-up-3b2t-delta.vercel.app/)**
 
-### Posts & Feed
-- Create, edit, and delete posts
-- Support for text posts, polls, image posts, and video posts
-- Upload multiple images in a single post
-- Like, save, and share posts
-- Feed categories: For You, Following, Trending, and Discover
-- Paginated feed APIs with MongoDB aggregation and engagement-based ranking
-- Link previews and spoiler support
+**GitHub Repository:** [Parthrookie/CircleUp](https://github.com/Parthrookie/CircleUp)
 
-### Comments & Discussions
-- Add, edit, and delete comments
-- Reply to comments
-- Like comments
-- Interact with discussions within communities
+---
 
-### Media Handling
-- Image and video uploads through Cloudinary
-- Image and video previews
-- Media metadata and video thumbnails
-- Full-page media viewing experience
+## ✨ Features
 
-## Technology Stack
+### 1. Authentication & User Management
+- User registration and login.
+- Google OAuth authentication.
+- JWT-based authentication using HTTP-only cookies.
+- Protected routes and role-based access control.
+- Profile management with customizable bio, interests, avatar, and cover image.
+
+### 2. Community Management
+- Create, explore, and manage communities.
+- Join and leave existing communities.
+- Support for public and private communities.
+- Private community membership requests with owner approval and rejection.
+- Community details and membership information.
+
+### 3. Posts & Personalized Feed
+- Create, edit, and delete posts.
+- Multiple post formats: text, images, videos, and polls.
+- Upload multiple images within a single post.
+- Like, bookmark, and share posts.
+- Four feed categories: For You, Following, Trending, and Discover.
+- Paginated feed APIs with MongoDB aggregation and engagement-based ranking.
+- Link previews and spoiler support.
+
+### 4. Comments & Discussions
+- Create, edit, and delete comments.
+- Reply to existing comments.
+- Like comments.
+- Interactive discussions within communities.
+
+### 5. Media Management
+- Image and video uploads using Cloudinary.
+- Media previews and optimized delivery.
+- Video thumbnail support and media metadata.
+- Full-page media viewing experience.
+
+### 6. User Experience
+- Responsive user interface.
+- Smooth animations and interactive components.
+- Dynamic community and profile experiences.
+- Context-based application state management.
+
+---
+
+## 🛠️ Technology Stack
 
 | Category | Technologies |
 |---|---|
 | Frontend | React, TypeScript, Vite |
 | Styling | Tailwind CSS |
 | Routing | React Router |
-| UI & Animation | Lucide React, Framer Motion |
+| UI & Icons | Lucide React |
+| Animations | Framer Motion |
 | State Management | React Context API |
 | Backend | Node.js, Express.js |
 | Database | MongoDB, Mongoose |
 | Authentication | JWT, Google OAuth |
 | Media Storage | Cloudinary |
 | File Uploads | Multer |
-| Real-time Communication | Socket.IO |
-| API Communication | REST APIs |
+| API Architecture | REST APIs |
+| Development Tools | Git, GitHub, VS Code, Thunder Client |
 
-## Project Structure
+---
 
-The repository is organized into frontend and backend applications:
+## 🏗️ Project Architecture
+
+CircleUp follows a client-server architecture with separate frontend and backend applications.
 
 ```text
 CircleUp/
+│
 ├── Backend/
 │   ├── config/
 │   ├── controllers/
@@ -86,42 +108,49 @@ CircleUp/
 └── README.md
 ```
 
-*The folder names above describe the main application areas; your actual repository may contain additional folders or use slightly different names.*
+---
 
-## Getting Started
+## 🚀 Getting Started
+
+Follow these instructions to run CircleUp locally.
 
 ### Prerequisites
 
 Make sure you have the following installed:
 
-- Node.js
+- [Node.js](https://nodejs.org/)
 - npm
-- MongoDB database (local MongoDB or MongoDB Atlas)
-- Cloudinary account for media uploads
-- Google OAuth credentials if Google sign-in is enabled
+- MongoDB Atlas account or local MongoDB installation
+- Cloudinary account
+- Google OAuth credentials (for Google authentication)
 
 ### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/Parthrookie/CircleUp.git
+
 cd CircleUp
 ```
 
-### 2. Set Up the Backend
+### 2. Backend Setup
+
+Navigate to the backend directory:
 
 ```bash
 cd Backend
 npm install
 ```
 
-Create a `.env` file in the `Backend` directory and add the environment variables required by your backend configuration.
+Create a `.env` file inside the `Backend` directory.
 
-Typical configuration values may include:
+Configure the required environment variables:
 
 ```env
 PORT=5000
+
 MONGODB_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret
+
 CLIENT_URL=http://localhost:5173
 
 CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
@@ -132,70 +161,98 @@ GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 ```
 
-Use the exact variable names expected by your backend source code. Do not commit your `.env` file or expose secret credentials.
+**Note:** These are representative configuration variables. Use the exact variable names required by your backend implementation.
 
-Start the backend:
+Start the backend server using the script configured in `Backend/package.json`:
 
 ```bash
 npm run dev
 ```
 
-If your project does not define a `dev` script, use the start command configured in `Backend/package.json` (the server can also be started with `node server.js`).
+### 3. Frontend Setup
 
-### 3. Set Up the Frontend
-
-Open a new terminal:
+Open a new terminal and navigate to the frontend directory:
 
 ```bash
 cd Frontend
 npm install
 ```
 
-Create a `.env` file in the frontend directory:
+Create a `.env` file inside the `Frontend` directory:
 
 ```env
 VITE_API_URL=http://localhost:5000/api
 ```
 
-Set the URL to match the API base URL configured by your backend.
+Configure the API URL according to your backend configuration.
 
-Start the frontend:
+Start the frontend development server:
 
 ```bash
 npm run dev
 ```
 
-Open the local URL printed by Vite in your terminal, usually:
+Open the local URL provided by Vite, typically:
 
 ```text
 http://localhost:5173
 ```
 
-## API & Configuration Notes
+---
 
-- The frontend communicates with the backend through REST APIs.
-- Authenticated requests use credentials so the browser can send the HTTP-only authentication cookie.
-- Configure CORS on the backend to allow the frontend origin and credentials.
-- Configure MongoDB and Cloudinary credentials before testing database or media features.
-- Keep API keys, OAuth secrets, and JWT secrets in environment variables.
+## ⚙️ Application Configuration
 
-## Future Improvements
+- The frontend communicates with the backend through RESTful APIs.
+- Authenticated requests use HTTP-only cookies.
+- Backend CORS configuration supports credential-based cross-origin requests.
+- MongoDB Atlas provides cloud database hosting.
+- Cloudinary handles image and video storage.
+- Sensitive credentials are managed through environment variables.
 
-Potential areas for continued development include:
+---
 
-- Notifications and activity updates
-- Further feed personalization
-- Improved search and discovery
-- Additional testing and performance optimization
-- Deployment and production monitoring
+## 🚀 Deployment
 
-## Author
+The first phase of CircleUp is publicly accessible.
+
+| Component | Technology / Service |
+|---|---|
+| Frontend Hosting | Vercel |
+| Database | MongoDB Atlas |
+| Media Storage | Cloudinary |
+| Backend | Node.js & Express.js |
+
+Production environment variables, API endpoints, CORS origins, and authentication cookie settings are configured for the deployed environment.
+
+---
+
+## 🗺️ Project Roadmap
+
+CircleUp is an actively evolving project. Phase 1 establishes the foundation for a broader community-driven social platform.
+
+Future development will focus on:
+
+- Expanding community interaction and engagement.
+- Enhancing content discovery and feed personalization.
+- Introducing additional social networking capabilities.
+- Improving user experience and platform performance.
+- Strengthening application security and scalability.
+
+More features and improvements will be introduced in subsequent development phases.
+
+---
+
+## 👨‍💻 Author
 
 **Parth Rane**
 
-- GitHub: [Parthrookie](https://github.com/Parthrookie)
-- LinkedIn: [Parth Rane](https://www.linkedin.com/in/parth-rane-b984263a8/)
+Computer Science & Engineering Student | Full-Stack Developer
 
-## License
+- **GitHub:** [Parthrookie](https://github.com/Parthrookie)
+- **LinkedIn:** [Parth Rane](https://www.linkedin.com/in/parth-rane23)
 
-This project is currently available for learning and portfolio purposes.
+---
+
+## 📄 License
+
+This project is currently developed for educational, learning, and portfolio purposes. No open-source license has been specified.
