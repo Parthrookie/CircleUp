@@ -42,7 +42,7 @@ function Interests({ interests, onEdit }: InterestsProps) {
   return (
     <motion.section
       variants={itemVariants}
-      className="relative overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-sm transition-shadow hover:shadow-lg hover:shadow-primary/5"
+      className="relative w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-border bg-surface p-3 shadow-sm transition-shadow hover:shadow-lg hover:shadow-primary/5 sm:p-6"
     >
       <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-violet-500/5 blur-2xl" />
 
@@ -66,7 +66,7 @@ function Interests({ interests, onEdit }: InterestsProps) {
         </button>
       </div>
 
-      <div className="relative flex flex-wrap gap-2">
+      <div className="relative flex flex-wrap gap-2 sm:gap-2.5">
         {interests.map((interest, index) => {
           const item = availableInterests.find((i) => i.name === interest);
           const Icon = item?.icon || Heart;

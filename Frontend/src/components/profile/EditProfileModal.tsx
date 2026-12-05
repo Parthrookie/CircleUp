@@ -149,7 +149,7 @@ function EditProfileModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/60 px-4 py-8 backdrop-blur-md"
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 px-3 py-4 backdrop-blur-md sm:items-center sm:px-4 sm:py-8"
           onClick={onClose}
         >
           <motion.div
@@ -157,11 +157,11 @@ function EditProfileModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 15 }}
             transition={{ duration: 0.25 }}
-            className="my-auto w-full max-w-xl overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl"
+           className="my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="relative overflow-hidden border-b border-border bg-gradient-to-r from-violet-500/10 to-indigo-500/10 px-6 py-5">
+            <div className="relative overflow-hidden border-b border-border bg-gradient-to-r from-violet-500/10 to-indigo-500/10 px-4 py-4 sm:px-6 sm:py-5">
               <div className="absolute -right-8 -top-10 h-28 w-28 rounded-full bg-primary/10 blur-2xl" />
 
               <div className="relative flex items-center justify-between">
@@ -197,7 +197,7 @@ function EditProfileModal({
             </div>
 
             {/* Modal Body */}
-            <div className="max-h-[65vh] space-y-5 overflow-y-auto p-6">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
               {showInterestEditor ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {availableInterests.map((interest) => {
@@ -320,11 +320,11 @@ function EditProfileModal({
             </div>
 
             {/* Modal Footer */}
-            <div className="flex items-center justify-end gap-3 border-t border-border bg-app-bg/50 px-6 py-4">
+            <div className="flex flex-col-reverse gap-2 border-t border-border bg-app-bg/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-end sm:gap-3 sm:px-6">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-border px-5 py-2.5 text-sm font-semibold text-muted transition hover:bg-surface hover:text-text"
+                className="w-full rounded-xl border border-border px-5 py-2.5 text-sm font-semibold text-muted transition hover:bg-surface hover:text-text sm:w-auto"
               >
                 Cancel
               </button>
@@ -337,7 +337,7 @@ function EditProfileModal({
                     ? handleBackToProfileEditor
                     : handleSaveProfile
                 }
-                className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-primary/20 transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-primary/20 transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
               >
                 <Save size={16} />
 

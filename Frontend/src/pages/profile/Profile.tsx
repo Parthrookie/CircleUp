@@ -408,13 +408,13 @@ function Profile() {
         />
 
         {/* PROFILE CONTENT */}
-        <div className="mt-9 grid items-start gap-7 lg:grid-cols-3">
+        <div className="mt-9 grid min-w-0 grid-cols-1 items-start gap-7 lg:grid-cols-3">
           {/* LEFT SIDEBAR */}
           <motion.aside
             variants={containerVariants}
             initial="hidden"
             animate="visible"
-            className="space-y-6 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:pr-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            className="w-full min-w-0 space-y-6 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:pr-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
             <Interests
               interests={profile.interests}

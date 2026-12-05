@@ -84,11 +84,11 @@ function PostCard({
   const [likeCount, setLikeCount] = useState(postLikes.length);
   const [isLiking, setIsLiking] = useState(false);
 
- const { isBookmarked, isSaving, toggleBookmark } = usePostBookmark(
-  post._id,
-  post.isBookmarked,
-  onBookmarkChange,
-);
+  const { isBookmarked, isSaving, toggleBookmark } = usePostBookmark(
+    post._id,
+    post.isBookmarked,
+    onBookmarkChange,
+  );
 
   const [showComments, setShowComments] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
@@ -188,10 +188,10 @@ function PostCard({
       console.error("Unable to update post like:", error);
 
       toast.error(
-  error instanceof Error
-    ? error.message
-    : "Unable to update like. Please try again.",
-);
+        error instanceof Error
+          ? error.message
+          : "Unable to update like. Please try again.",
+      );
     } finally {
       setIsLiking(false);
     }
@@ -210,7 +210,7 @@ function PostCard({
         setIsCopied(false);
       }, 2000);
     } catch {
-     toast.error("Unable to copy the link. Please copy it manually.");
+      toast.error("Unable to copy the link. Please copy it manually.");
     }
   };
 
@@ -668,14 +668,35 @@ function PostCard({
             {/* Mentions */}
             {post.mentions?.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {post.mentions.map((mention, index) => (
-                  <span
-                    key={`${mention}-${index}`}
-                    className="text-sm font-medium text-blue-500"
-                  >
-                    {mention.startsWith("@") ? mention : `@${mention}`}
-                  </span>
-                ))}
+                {post.mentions.map((mention, index) => {
+                  const mentionUser = mention as unknown as
+                    | string
+                    | {
+                        _id?: string;
+                        username?: string;
+                        name?: string;
+                      };
+
+                  const username =
+                    typeof mentionUser === "string"
+                      ? mentionUser.replace(/^@/, "")
+                      : mentionUser.username || mentionUser.name || "";
+
+                  if (!username) return null;
+
+                  return (
+                    <span
+                      key={
+                        typeof mentionUser === "string"
+                          ? `${mentionUser}-${index}`
+                          : mentionUser._id || `${username}-${index}`
+                      }
+                      className="text-sm font-medium text-blue-500"
+                    >
+                      @{username.replace(/^@/, "")}
+                    </span>
+                  );
+                })}
               </div>
             )}
 

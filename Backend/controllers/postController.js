@@ -4,6 +4,7 @@ import Comment from "../models/Comment.js";
 import Community from "../models/Community.js";
 import Bookmark from "../models/Bookmark.js";
 import deleteFromCloudinary from "../utils/cloudinaryDelete.js";
+import User from "../models/User.js";
 import {
   canReadCommunity,
   isCommunityMember,
@@ -15,10 +16,51 @@ import {
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
+const resolveMentionUserIds = async (mentions = []) => {
+  if (!Array.isArray(mentions)) return [];
+
+  const usernames = [
+    ...new Set(
+      mentions
+        .filter((item) => typeof item === "string")
+        .map((item) =>
+          item.trim().replace(/^@/, "").toLowerCase()
+        )
+        .filter(Boolean)
+    ),
+  ];
+
+  if (usernames.length === 0) return [];
+
+  const users = await User.find({
+    username: { $in: usernames },
+  }).select("_id username");
+
+  const foundUsernames = new Set(
+    users.map((user) => user.username)
+  );
+
+  const invalidUsernames = usernames.filter(
+    (username) => !foundUsernames.has(username)
+  );
+
+  if (invalidUsernames.length > 0) {
+    const error = new Error(
+      `Username(s) not found: ${invalidUsernames.map((username) => `@${username}`).join(", ")}`
+    );
+
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return users.map((user) => user._id);
+};
+
 const populatePost = (query) =>
   query
     .populate("author", "name username avatar")
-    .populate("community", "name slug icon color");
+    .populate("community", "name slug icon color")
+    .populate("mentions", "name username");
 
 const isModeratorOrOwner = (community, userId) =>
   community.members.some(
@@ -115,6 +157,14 @@ const formatPollResults = (poll, currentUserId) => {
 };
 
 const handleError = (res, error) => {
+  if (error.statusCode) {
+    return res.status(error.statusCode).json({
+      success: false,
+      message: error.message,
+    });
+  }
+
+  
   if (error.name === "ValidationError") {
     return res.status(400).json({
       success: false,
@@ -186,7 +236,9 @@ export const createPost = async (req, res) => {
     const media = req.body.media || [];
 
     // Values are normalized by normalizePostBody (JSON and multipart).
-    const post = await Post.create({
+const mentionUserIds = await resolveMentionUserIds(mentions);
+
+const post = await Post.create({
       type,
       title,
       content,
@@ -196,7 +248,7 @@ export const createPost = async (req, res) => {
       media,
       poll: type === "poll" ? poll : null,
       hashtags: Array.isArray(hashtags) ? hashtags : [],
-      mentions: Array.isArray(mentions) ? mentions : [],
+      mentions: mentionUserIds,
       isSpoiler: isSpoiler === true,
       spoilerLabel,
       linkPreview: linkPreview || null,
@@ -517,6 +569,11 @@ export const getFeedPosts = async (req, res) => {
         path: "community",
         select: "name slug icon color",
       },
+
+      {
+  path: "mentions",
+  select: "name username",
+},
     ]);
 
     // Format polls and retain comment counts.
@@ -689,7 +746,7 @@ export const updatePost = async (req, res) => {
       "content",
       "tag",
       "hashtags",
-      "mentions",
+      
       "isSpoiler",
       "spoilerLabel",
       "linkPreview",
@@ -702,6 +759,11 @@ export const updatePost = async (req, res) => {
         post[field] = body[field];
       }
     });
+
+    // Resolve mentioned usernames into MongoDB User IDs.
+if (body.mentions !== undefined) {
+  post.mentions = await resolveMentionUserIds(body.mentions);
+}
 
     const oldMedia = [...post.media];
 
@@ -1171,6 +1233,11 @@ export const getSavedPosts = async (req, res) => {
           path: "community",
           select: "name slug icon color",
         },
+
+        {
+  path: "mentions",
+  select: "name username",
+},
       ],
     );
 

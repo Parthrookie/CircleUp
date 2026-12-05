@@ -570,7 +570,7 @@ function ProfileHeader({
         </div>
 
         {/* Profile Information */}
-        <div className="relative px-6 pb-7 sm:px-9">
+        <div className="relative px-4 pb-6 sm:px-9 sm:pb-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="relative mt-5 flex items-end gap-4">
               {/* Avatar */}
@@ -648,7 +648,7 @@ function ProfileHeader({
           </div>
 
           {/* Statistics */}
-          <div className="mt-8 grid grid-cols-3 gap-3 border-t border-border pt-6">
+          <div className="mt-8 grid grid-cols-3 gap-2 border-t border-border pt-6 sm:gap-3">
             {stats.map((stat, index) => {
               const Icon = stat.icon;
 
@@ -659,15 +659,15 @@ function ProfileHeader({
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.1 }}
                   whileHover={{ y: -4 }}
-                  className="group relative overflow-hidden rounded-2xl border border-border bg-app-bg/60 p-4 transition-shadow hover:shadow-lg hover:shadow-primary/5 sm:p-5"
+                  className="group relative min-w-0 overflow-hidden rounded-2xl border border-border bg-app-bg/60 p-2.5 transition-shadow hover:shadow-lg hover:shadow-primary/5 sm:p-5"
                 >
                   <div
                     className={`absolute -right-5 -top-5 h-20 w-20 rounded-full bg-gradient-to-br ${stat.color} opacity-[0.08] blur-xl transition-opacity group-hover:opacity-20`}
                   />
 
-                  <div className="relative flex items-center gap-3">
+                  <div className="relative flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:gap-3 sm:text-left">
                     <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${stat.color} text-white shadow-md`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${stat.color} text-white shadow-md sm:h-10 sm:w-10`}
                     >
                       <Icon size={18} />
                     </div>
@@ -676,14 +676,14 @@ function ProfileHeader({
                       <p
                         className={`font-extrabold text-text ${
                           stat.isDate
-                            ? "text-sm sm:text-base"
-                            : "text-xl sm:text-2xl"
+                           ? "text-xs leading-tight sm:text-base"
+  : "text-lg sm:text-2xl"
                         }`}
                       >
                         {stat.value}
                       </p>
 
-                      <p className="mt-0.5 text-xs font-medium text-muted">
+                      <p className="mt-0.5 text-[10px] font-medium leading-tight text-muted sm:text-xs">
                         {stat.label}
                       </p>
                     </div>
